@@ -1,12 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   CalendarDays,
   CheckCircle2,
   ClipboardCheck,
   Compass,
-  Loader2,
   Map as MapIcon,
 } from "lucide-react";
 import { computeScore } from "@/lib/dates";
@@ -30,18 +29,102 @@ const NAV_ITEMS: {
   { key: "roadmap", label: "12週", icon: MapIcon },
 ];
 
+const STATE_CACHE_KEY = "sprint12:state:v1";
+
+function readStateCache(): AppStateResponse | null {
+  try {
+    const raw = window.localStorage.getItem(STATE_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as AppStateResponse;
+    if (!parsed || typeof parsed.configured !== "boolean") return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeStateCache(data: AppStateResponse | null) {
+  try {
+    if (!data) {
+      window.localStorage.removeItem(STATE_CACHE_KEY);
+      return;
+    }
+    window.localStorage.setItem(STATE_CACHE_KEY, JSON.stringify(data));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function LoadingSkeleton() {
+  return (
+    <div className="min-h-dvh md:flex">
+      <aside className="hidden w-56 shrink-0 flex-col border-r border-slate-200 bg-white px-4 py-6 md:flex">
+        <div className="mb-8 flex items-center gap-2.5 px-2">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-xs font-bold text-white">
+            12
+          </div>
+          <div>
+            <p className="text-sm font-bold leading-none text-slate-900">
+              Sprint12
+            </p>
+            <div className="mt-1.5 h-3 w-12 animate-pulse rounded bg-slate-200" />
+          </div>
+        </div>
+        <div className="space-y-2">
+          {[0, 1, 2, 3].map((i) => (
+            <div
+              key={i}
+              className="h-10 w-full animate-pulse rounded-xl bg-slate-100"
+            />
+          ))}
+        </div>
+      </aside>
+
+      <main className="flex-1 pb-24 md:pb-10">
+        <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur md:hidden">
+          <div className="flex items-center gap-2">
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-900 text-[11px] font-bold text-white">
+              12
+            </div>
+            <span className="text-sm font-bold text-slate-900">Sprint12</span>
+          </div>
+          <div className="h-6 w-20 animate-pulse rounded-lg bg-slate-200" />
+        </header>
+
+        <div className="mx-auto max-w-5xl space-y-5 px-4 py-5 sm:px-6 sm:py-8">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="h-5 w-36 animate-pulse rounded-lg bg-slate-200" />
+            <div className="mt-3 h-5 w-3/4 animate-pulse rounded bg-slate-200" />
+            <div className="mt-5 h-8 w-24 animate-pulse rounded bg-slate-200" />
+            <div className="mt-2 h-3 w-full animate-pulse rounded-full bg-slate-200" />
+          </div>
+          <div className="grid gap-5 lg:grid-cols-2">
+            <div className="h-64 animate-pulse rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" />
+            <div className="h-64 animate-pulse rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" />
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}
+
 export function SprintApp() {
   const [tab, setTab] = useState<TabKey>("today");
   const [state, setState] = useState<AppStateResponse | null>(null);
   const [dbConfigured, setDbConfigured] = useState<boolean>(true);
   const [loading, setLoading] = useState<boolean>(true);
+  const [syncing, setSyncing] = useState<boolean>(false);
   const [creatingNewCycle, setCreatingNewCycle] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const hasCachedStateRef = useRef<boolean>(false);
 
   const fetchState = useCallback(async () => {
+    setSyncing(true);
     try {
       const res = await fetch("/api/state", { cache: "no-store" });
       if (res.status === 503) {
+        writeStateCache(null);
+        hasCachedStateRef.current = false;
         setDbConfigured(false);
         setState(null);
         setError(null);
@@ -51,17 +134,29 @@ export function SprintApp() {
         throw new Error("状態の取得に失敗しました");
       }
       const data = (await res.json()) as AppStateResponse;
+      writeStateCache(data);
+      hasCachedStateRef.current = true;
       setDbConfigured(true);
       setState(data);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "読み込みエラー");
+      if (!hasCachedStateRef.current) {
+        setError(err instanceof Error ? err.message : "読み込みエラー");
+      }
     } finally {
       setLoading(false);
+      setSyncing(false);
     }
   }, []);
 
   useEffect(() => {
+    const cached = readStateCache();
+    if (cached) {
+      hasCachedStateRef.current = true;
+      setState(cached);
+      setDbConfigured(cached.configured);
+      setLoading(false);
+    }
     void fetchState();
   }, [fetchState]);
 
@@ -77,7 +172,7 @@ export function SprintApp() {
       const completedCount = nextTactics.filter((t) => t.completed).length;
       const totalCount = nextTactics.length;
       const nextScore = computeScore(completedCount, totalCount);
-      return {
+      const nextState: AppStateResponse = {
         ...prev,
         activeWeekTactics: nextTactics,
         activeWeek: {
@@ -97,6 +192,8 @@ export function SprintApp() {
             : w,
         ),
       };
+      writeStateCache(nextState);
+      return nextState;
     });
 
     await fetch(`/api/tactics/${tactic.id}`, {
@@ -207,14 +304,7 @@ export function SprintApp() {
   }
 
   if (loading) {
-    return (
-      <div className="flex min-h-dvh items-center justify-center">
-        <div className="flex items-center gap-2 text-sm font-medium text-slate-500">
-          <Loader2 className="h-5 w-5 animate-spin" />
-          <span>読み込み中...</span>
-        </div>
-      </div>
-    );
+    return <LoadingSkeleton />;
   }
 
   if (!dbConfigured) {
@@ -311,9 +401,17 @@ export function SprintApp() {
         </nav>
 
         <div className="mt-auto rounded-xl bg-slate-50 p-3">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
-            <Compass className="h-3.5 w-3.5" />
-            <span>今週のスコア</span>
+          <div className="flex items-center justify-between gap-1.5 text-[11px] font-semibold text-slate-500">
+            <span className="flex items-center gap-1.5">
+              <Compass className="h-3.5 w-3.5" />
+              <span>今週のスコア</span>
+            </span>
+            {syncing && (
+              <span
+                title="同期中"
+                className="h-2 w-2 animate-pulse rounded-full bg-indigo-500"
+              />
+            )}
           </div>
           <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">
             {state.activeWeek.score}%
@@ -330,6 +428,12 @@ export function SprintApp() {
               12
             </div>
             <span className="text-sm font-bold text-slate-900">Sprint12</span>
+            {syncing && (
+              <span
+                title="同期中"
+                className="h-2 w-2 animate-pulse rounded-full bg-indigo-500"
+              />
+            )}
           </div>
           <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700 tabular-nums">
             W{String(state.activeWeek.weekNumber).padStart(2, "0")} ・{" "}

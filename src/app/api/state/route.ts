@@ -1,4 +1,4 @@
-import { asc, desc, eq, inArray, and } from "drizzle-orm";
+import { asc, desc, eq, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { cycles, journals, tactics, weeks } from "@/db/schema";
@@ -27,23 +27,12 @@ export async function GET() {
   const today = getJstToday();
   const todayDayOfWeek = getDayOfWeek(today);
 
-  // Prefer active cycle, otherwise fallback to most recent cycle
-  const [activeCycle] = await db
+  // Round-trip 1: Prefer active cycle ("active" < "completed"), fallback to most recent
+  const [cycleRow] = await db
     .select()
     .from(cycles)
-    .where(eq(cycles.status, "active"))
-    .orderBy(desc(cycles.createdAt))
+    .orderBy(asc(cycles.status), desc(cycles.createdAt))
     .limit(1);
-
-  const cycleRow =
-    activeCycle ??
-    (
-      await db
-        .select()
-        .from(cycles)
-        .orderBy(desc(cycles.createdAt))
-        .limit(1)
-    )[0];
 
   if (!cycleRow) {
     const empty: AppStateResponse = {
@@ -60,12 +49,21 @@ export async function GET() {
     return NextResponse.json(empty);
   }
 
-  const weekRows = await db
-    .select()
-    .from(weeks)
-    .where(eq(weeks.cycleId, cycleRow.id))
-    .orderBy(asc(weeks.weekNumber));
+  // Round-trip 2: Fetch weeks and cycle journals in parallel
+  const [weekRows, cycleJournals] = await Promise.all([
+    db
+      .select()
+      .from(weeks)
+      .where(eq(weeks.cycleId, cycleRow.id))
+      .orderBy(asc(weeks.weekNumber)),
+    db
+      .select()
+      .from(journals)
+      .where(eq(journals.cycleId, cycleRow.id))
+      .orderBy(asc(journals.date)),
+  ]);
 
+  // Round-trip 3: Fetch tactics for the cycle's weeks
   const weekIds = weekRows.map((w) => w.id);
   const allTactics =
     weekIds.length > 0
@@ -126,42 +124,20 @@ export async function GET() {
       }))
     : [];
 
-  let weekJournals: JournalDto[] = [];
-  if (activeWeek) {
-    const dates = getWeekDates(cycleRow.startDate, activeWeek.weekNumber);
-    const rows = await db
-      .select()
-      .from(journals)
-      .where(
-        and(eq(journals.cycleId, cycleRow.id), inArray(journals.date, dates)),
-      )
-      .orderBy(asc(journals.date));
-    weekJournals = rows.map((j) => ({
-      id: j.id,
-      cycleId: j.cycleId,
-      date: j.date,
-      content: j.content,
-      updatedAt: j.updatedAt.toISOString(),
-    }));
-  }
+  const journalDtos: JournalDto[] = cycleJournals.map((j) => ({
+    id: j.id,
+    cycleId: j.cycleId,
+    date: j.date,
+    content: j.content,
+    updatedAt: j.updatedAt.toISOString(),
+  }));
 
-  let todayJournal = weekJournals.find((j) => j.date === today) ?? null;
-  if (!todayJournal) {
-    const [tj] = await db
-      .select()
-      .from(journals)
-      .where(and(eq(journals.cycleId, cycleRow.id), eq(journals.date, today)))
-      .limit(1);
-    if (tj) {
-      todayJournal = {
-        id: tj.id,
-        cycleId: tj.cycleId,
-        date: tj.date,
-        content: tj.content,
-        updatedAt: tj.updatedAt.toISOString(),
-      };
-    }
-  }
+  const weekDateSet = activeWeek
+    ? new Set(getWeekDates(cycleRow.startDate, activeWeek.weekNumber))
+    : new Set<string>();
+
+  const weekJournals = journalDtos.filter((j) => weekDateSet.has(j.date));
+  const todayJournal = journalDtos.find((j) => j.date === today) ?? null;
 
   const cycleDto: CycleDto = {
     id: cycleRow.id,
