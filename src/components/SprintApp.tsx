@@ -1,0 +1,412 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import {
+  CalendarDays,
+  CheckCircle2,
+  ClipboardCheck,
+  Compass,
+  Loader2,
+  Map as MapIcon,
+} from "lucide-react";
+import { computeScore } from "@/lib/dates";
+import type { AppStateResponse, TacticDto } from "@/types/sprint";
+import { CycleSetupWizard, DatabaseSetupGuide } from "./CycleSetup";
+import { RoadmapView } from "./RoadmapView";
+import { TodayView } from "./TodayView";
+import { WamView } from "./WamView";
+import { WeekView } from "./WeekView";
+
+type TabKey = "today" | "week" | "wam" | "roadmap";
+
+const NAV_ITEMS: {
+  key: TabKey;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { key: "today", label: "今日", icon: CheckCircle2 },
+  { key: "week", label: "今週", icon: CalendarDays },
+  { key: "wam", label: "WAM", icon: ClipboardCheck },
+  { key: "roadmap", label: "12週", icon: MapIcon },
+];
+
+export function SprintApp() {
+  const [tab, setTab] = useState<TabKey>("today");
+  const [state, setState] = useState<AppStateResponse | null>(null);
+  const [dbConfigured, setDbConfigured] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [creatingNewCycle, setCreatingNewCycle] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchState = useCallback(async () => {
+    try {
+      const res = await fetch("/api/state", { cache: "no-store" });
+      if (res.status === 503) {
+        setDbConfigured(false);
+        setState(null);
+        setError(null);
+        return;
+      }
+      if (!res.ok) {
+        throw new Error("状態の取得に失敗しました");
+      }
+      const data = (await res.json()) as AppStateResponse;
+      setDbConfigured(true);
+      setState(data);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "読み込みエラー");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchState();
+  }, [fetchState]);
+
+  async function handleToggleTactic(tactic: TacticDto) {
+    const nextCompleted = !tactic.completed;
+
+    // Optimistic update for crisp 1-tap feedback
+    setState((prev) => {
+      if (!prev || !prev.activeWeek) return prev;
+      const nextTactics = prev.activeWeekTactics.map((t) =>
+        t.id === tactic.id ? { ...t, completed: nextCompleted } : t,
+      );
+      const completedCount = nextTactics.filter((t) => t.completed).length;
+      const totalCount = nextTactics.length;
+      const nextScore = computeScore(completedCount, totalCount);
+      return {
+        ...prev,
+        activeWeekTactics: nextTactics,
+        activeWeek: {
+          ...prev.activeWeek,
+          completedTactics: completedCount,
+          totalTactics: totalCount,
+          score: nextScore,
+        },
+        weeks: prev.weeks.map((w) =>
+          w.id === prev.activeWeek?.id
+            ? {
+                ...w,
+                completedTactics: completedCount,
+                totalTactics: totalCount,
+                score: nextScore,
+              }
+            : w,
+        ),
+      };
+    });
+
+    await fetch(`/api/tactics/${tactic.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ completed: nextCompleted }),
+    });
+    await fetchState();
+  }
+
+  async function handleMoveTacticDay(tacticId: number, newDay: number) {
+    await fetch(`/api/tactics/${tacticId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dayOfWeek: newDay }),
+    });
+    await fetchState();
+  }
+
+  async function handleAddTactic(title: string, daysOfWeek: number[]) {
+    if (!state?.activeWeek) return;
+    await fetch("/api/tactics", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        weekId: state.activeWeek.id,
+        title,
+        daysOfWeek,
+      }),
+    });
+    await fetchState();
+  }
+
+  async function handleDeleteTactic(tacticId: number) {
+    await fetch(`/api/tactics/${tacticId}`, {
+      method: "DELETE",
+    });
+    await fetchState();
+  }
+
+  async function handleSaveJournal(date: string, content: string) {
+    if (!state?.cycle) return;
+    const res = await fetch("/api/journals", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        cycleId: state.cycle.id,
+        date,
+        content,
+      }),
+    });
+    if (!res.ok) throw new Error("ジャーナル保存失敗");
+    await fetchState();
+  }
+
+  async function handleSaveWeekReview(weekId: number, reviewNote: string) {
+    await fetch(`/api/weeks/${weekId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reviewNote }),
+    });
+    await fetchState();
+  }
+
+  async function handleCompleteWeek(
+    weekId: number,
+    options: {
+      reviewNote: string;
+      goalLagCurrent: string;
+      carryOverTactics: boolean;
+    },
+  ) {
+    await fetch(`/api/weeks/${weekId}/complete`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(options),
+    });
+    await fetchState();
+    setTab("today");
+  }
+
+  async function handleUpdateCycle(
+    cycleId: number,
+    payload: {
+      goalTitle: string;
+      goalLagTarget: string;
+      goalLagCurrent: string;
+    },
+  ) {
+    await fetch(`/api/cycles/${cycleId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    await fetchState();
+  }
+
+  async function handleUpdateWeekMilestone(weekId: number, milestone: string) {
+    await fetch(`/api/weeks/${weekId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ milestone }),
+    });
+    await fetchState();
+  }
+
+  if (loading) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center">
+        <div className="flex items-center gap-2 text-sm font-medium text-slate-500">
+          <Loader2 className="h-5 w-5 animate-spin" />
+          <span>読み込み中...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!dbConfigured) {
+    return (
+      <DatabaseSetupGuide
+        onRetry={() => {
+          setLoading(true);
+          void fetchState();
+        }}
+      />
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="mx-auto max-w-md px-4 py-12 text-center">
+        <p className="text-sm font-semibold text-rose-600">{error}</p>
+        <button
+          type="button"
+          onClick={() => {
+            setLoading(true);
+            void fetchState();
+          }}
+          className="mt-4 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white"
+        >
+          再読み込み
+        </button>
+      </div>
+    );
+  }
+
+  if (!state?.cycle || !state.activeWeek || creatingNewCycle) {
+    return (
+      <div>
+        {creatingNewCycle && state?.cycle && (
+          <div className="mx-auto max-w-xl px-4 pt-6">
+            <button
+              type="button"
+              onClick={() => setCreatingNewCycle(false)}
+              className="text-xs font-semibold text-slate-600 hover:text-slate-900"
+            >
+              ← 現在のサイクルに戻る
+            </button>
+          </div>
+        )}
+        <CycleSetupWizard
+          onCreated={async () => {
+            setCreatingNewCycle(false);
+            await fetchState();
+            setTab("roadmap");
+          }}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-dvh md:flex">
+      {/* PC Left Sidebar */}
+      <aside className="hidden w-56 shrink-0 flex-col border-r border-slate-200 bg-white px-4 py-6 md:flex">
+        <div className="mb-8 flex items-center gap-2.5 px-2">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-xs font-bold text-white">
+            12
+          </div>
+          <div>
+            <p className="text-sm font-bold leading-none text-slate-900">
+              Sprint12
+            </p>
+            <p className="mt-1 text-[11px] font-medium text-slate-400">
+              W{String(state.activeWeek.weekNumber).padStart(2, "0")} / 12
+            </p>
+          </div>
+        </div>
+
+        <nav className="space-y-1">
+          {NAV_ITEMS.map(({ key, label, icon: Icon }) => {
+            const active = tab === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setTab(key)}
+                className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${
+                  active
+                    ? "bg-slate-900 text-white"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="mt-auto rounded-xl bg-slate-50 p-3">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
+            <Compass className="h-3.5 w-3.5" />
+            <span>今週のスコア</span>
+          </div>
+          <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">
+            {state.activeWeek.score}%
+          </p>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <main className="flex-1 pb-24 md:pb-10">
+        {/* Mobile Top Bar */}
+        <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur md:hidden">
+          <div className="flex items-center gap-2">
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-900 text-[11px] font-bold text-white">
+              12
+            </div>
+            <span className="text-sm font-bold text-slate-900">Sprint12</span>
+          </div>
+          <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700 tabular-nums">
+            W{String(state.activeWeek.weekNumber).padStart(2, "0")} ・{" "}
+            {state.activeWeek.score}%
+          </span>
+        </header>
+
+        <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6 sm:py-8">
+          {tab === "today" && (
+            <TodayView
+              cycle={state.cycle}
+              activeWeek={state.activeWeek}
+              tactics={state.activeWeekTactics}
+              today={state.today}
+              todayDayOfWeek={state.todayDayOfWeek}
+              todayJournal={state.todayJournal}
+              onToggleTactic={handleToggleTactic}
+              onMoveTacticDay={handleMoveTacticDay}
+              onAddTactic={handleAddTactic}
+              onSaveJournal={handleSaveJournal}
+            />
+          )}
+
+          {tab === "week" && (
+            <WeekView
+              cycle={state.cycle}
+              activeWeek={state.activeWeek}
+              tactics={state.activeWeekTactics}
+              todayDayOfWeek={state.todayDayOfWeek}
+              onToggleTactic={handleToggleTactic}
+              onMoveTacticDay={handleMoveTacticDay}
+              onAddTactic={handleAddTactic}
+              onDeleteTactic={handleDeleteTactic}
+            />
+          )}
+
+          {tab === "wam" && (
+            <WamView
+              cycle={state.cycle}
+              activeWeek={state.activeWeek}
+              weeks={state.weeks}
+              weekJournals={state.weekJournals}
+              onSaveWeekReview={handleSaveWeekReview}
+              onCompleteWeek={handleCompleteWeek}
+            />
+          )}
+
+          {tab === "roadmap" && (
+            <RoadmapView
+              cycle={state.cycle}
+              weeks={state.weeks}
+              onUpdateCycle={handleUpdateCycle}
+              onUpdateWeekMilestone={handleUpdateWeekMilestone}
+              onStartNewCycle={() => setCreatingNewCycle(true)}
+            />
+          )}
+        </div>
+      </main>
+
+      {/* Mobile Bottom 4-Tab Bar */}
+      <nav className="fixed right-0 bottom-0 left-0 z-20 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+        <div className="grid grid-cols-4">
+          {NAV_ITEMS.map(({ key, label, icon: Icon }) => {
+            const active = tab === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setTab(key)}
+                className={`flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-semibold transition ${
+                  active ? "text-indigo-600" : "text-slate-500"
+                }`}
+              >
+                <Icon className="h-5 w-5" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
+  );
+}

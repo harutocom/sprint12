@@ -1,0 +1,56 @@
+export type CycleStatus = "active" | "completed";
+export type WeekStatus = "upcoming" | "active" | "reviewed";
+
+export interface CycleDto {
+  id: number;
+  title: string;
+  goalTitle: string;
+  goalLagTarget: string;
+  goalLagCurrent: string;
+  startDate: string;
+  status: CycleStatus;
+  createdAt: string;
+}
+
+export interface WeekSummaryDto {
+  id: number;
+  cycleId: number;
+  weekNumber: number;
+  milestone: string;
+  reviewNote: string;
+  finalScore: number | null;
+  status: WeekStatus;
+  totalTactics: number;
+  completedTactics: number;
+  score: number; // 0..100
+}
+
+export interface TacticDto {
+  id: number;
+  weekId: number;
+  title: string;
+  dayOfWeek: number; // 0=Mon .. 6=Sun
+  completed: boolean;
+  sortOrder: number;
+  createdAt: string;
+}
+
+export interface JournalDto {
+  id: number;
+  cycleId: number;
+  date: string; // YYYY-MM-DD
+  content: string;
+  updatedAt: string;
+}
+
+export interface AppStateResponse {
+  configured: boolean;
+  today: string; // YYYY-MM-DD (JST)
+  todayDayOfWeek: number; // 0=Mon .. 6=Sun
+  cycle: CycleDto | null;
+  weeks: WeekSummaryDto[];
+  activeWeek: WeekSummaryDto | null;
+  activeWeekTactics: TacticDto[];
+  weekJournals: JournalDto[]; // 7 days for active week (or all in active week range)
+  todayJournal: JournalDto | null;
+}

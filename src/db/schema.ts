@@ -1,0 +1,76 @@
+import {
+  boolean,
+  integer,
+  pgTable,
+  serial,
+  text,
+  timestamp,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
+
+export const cycles = pgTable("cycles", {
+  id: serial("id").primaryKey(),
+  title: text("title").notNull(),
+  goalTitle: text("goal_title").notNull(),
+  goalLagTarget: text("goal_lag_target").notNull(),
+  goalLagCurrent: text("goal_lag_current").notNull().default(""),
+  startDate: text("start_date").notNull(),
+  status: text("status", { enum: ["active", "completed"] })
+    .notNull()
+    .default("active"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const weeks = pgTable(
+  "weeks",
+  {
+    id: serial("id").primaryKey(),
+    cycleId: integer("cycle_id")
+      .notNull()
+      .references(() => cycles.id, { onDelete: "cascade" }),
+    weekNumber: integer("week_number").notNull(),
+    milestone: text("milestone").notNull().default(""),
+    reviewNote: text("review_note").notNull().default(""),
+    finalScore: integer("final_score"),
+    status: text("status", { enum: ["upcoming", "active", "reviewed"] })
+      .notNull()
+      .default("upcoming"),
+  },
+  (table) => [
+    uniqueIndex("weeks_cycle_week_idx").on(table.cycleId, table.weekNumber),
+  ],
+);
+
+export const tactics = pgTable("tactics", {
+  id: serial("id").primaryKey(),
+  weekId: integer("week_id")
+    .notNull()
+    .references(() => weeks.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  dayOfWeek: integer("day_of_week").notNull(), // 0 = Mon .. 6 = Sun
+  completed: boolean("completed").notNull().default(false),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const journals = pgTable(
+  "journals",
+  {
+    id: serial("id").primaryKey(),
+    cycleId: integer("cycle_id")
+      .notNull()
+      .references(() => cycles.id, { onDelete: "cascade" }),
+    date: text("date").notNull(), // YYYY-MM-DD
+    content: text("content").notNull().default(""),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("journals_cycle_date_idx").on(table.cycleId, table.date),
+  ],
+);

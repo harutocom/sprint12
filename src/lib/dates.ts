@@ -1,0 +1,76 @@
+export const DAY_LABELS = ["月", "火", "水", "木", "金", "土", "日"] as const;
+
+/**
+ * Returns current date in Asia/Tokyo as YYYY-MM-DD.
+ */
+export function getJstToday(): string {
+  return new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Tokyo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
+/**
+ * Parse YYYY-MM-DD into a UTC Date at midnight to avoid local TZ shift during arithmetic.
+ */
+function parseYmdUtc(ymd: string): Date {
+  const [y, m, d] = ymd.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d));
+}
+
+function formatYmdUtc(date: Date): string {
+  const y = date.getUTCFullYear();
+  const m = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(date.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function addDays(ymd: string, days: number): string {
+  const d = parseYmdUtc(ymd);
+  d.setUTCDate(d.getUTCDate() + days);
+  return formatYmdUtc(d);
+}
+
+/**
+ * Returns 0=Mon .. 6=Sun for a YYYY-MM-DD string.
+ */
+export function getDayOfWeek(ymd: string): number {
+  const jsDay = parseYmdUtc(ymd).getUTCDay(); // 0=Sun..6=Sat
+  return (jsDay + 6) % 7;
+}
+
+/**
+ * Returns the Monday (YYYY-MM-DD) of the week containing `ymd`.
+ */
+export function getMondayOfWeek(ymd: string): string {
+  const dow = getDayOfWeek(ymd);
+  return addDays(ymd, -dow);
+}
+
+/**
+ * Returns the 7 dates (Mon..Sun) for weekNumber (1..12) based on cycle startDate.
+ */
+export function getWeekDates(startDate: string, weekNumber: number): string[] {
+  const week1Monday = getMondayOfWeek(startDate);
+  const monday = addDays(week1Monday, (weekNumber - 1) * 7);
+  return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+}
+
+/**
+ * Format YYYY-MM-DD as M/D (曜).
+ */
+export function formatShortDate(ymd: string): string {
+  const [, m, d] = ymd.split("-").map(Number);
+  const dow = getDayOfWeek(ymd);
+  return `${m}/${d} (${DAY_LABELS[dow]})`;
+}
+
+/**
+ * Compute execution score percentage (0..100).
+ */
+export function computeScore(completed: number, total: number): number {
+  if (total <= 0) return 0;
+  return Math.round((completed / total) * 100);
+}
