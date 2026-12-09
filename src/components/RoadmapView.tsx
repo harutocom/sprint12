@@ -1,19 +1,59 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Flag, PlusCircle, Save } from "lucide-react";
+import { ChevronDown, ChevronRight, Flag, PlusCircle, Save } from "lucide-react";
 import type { CycleDto, WeekSummaryDto } from "@/types/sprint";
+
+type MonthKey = "month1Milestone" | "month2Milestone" | "month3Milestone";
+
+const MONTH_PHASES: {
+  month: 1 | 2 | 3;
+  label: string;
+  rangeLabel: string;
+  weekStart: number;
+  weekEnd: number;
+  field: MonthKey;
+}[] = [
+  {
+    month: 1,
+    label: "Month 1",
+    rangeLabel: "W01〜W04",
+    weekStart: 1,
+    weekEnd: 4,
+    field: "month1Milestone",
+  },
+  {
+    month: 2,
+    label: "Month 2",
+    rangeLabel: "W05〜W08",
+    weekStart: 5,
+    weekEnd: 8,
+    field: "month2Milestone",
+  },
+  {
+    month: 3,
+    label: "Month 3",
+    rangeLabel: "W09〜W12",
+    weekStart: 9,
+    weekEnd: 12,
+    field: "month3Milestone",
+  },
+];
 
 interface RoadmapViewProps {
   cycle: CycleDto;
   weeks: WeekSummaryDto[];
+  activeWeekNumber: number;
   onUpdateCycle: (
     cycleId: number,
-    payload: {
+    payload: Partial<{
       goalTitle: string;
       goalLagTarget: string;
       goalLagCurrent: string;
-    },
+      month1Milestone: string;
+      month2Milestone: string;
+      month3Milestone: string;
+    }>,
   ) => Promise<void>;
   onUpdateWeekMilestone: (weekId: number, milestone: string) => Promise<void>;
   onStartNewCycle: () => void;
@@ -22,15 +62,31 @@ interface RoadmapViewProps {
 export function RoadmapView({
   cycle,
   weeks,
+  activeWeekNumber,
   onUpdateCycle,
   onUpdateWeekMilestone,
   onStartNewCycle,
 }: RoadmapViewProps) {
+  const currentMonth = Math.min(3, Math.max(1, Math.ceil(activeWeekNumber / 4)));
+
   const [goalTitle, setGoalTitle] = useState(cycle.goalTitle);
   const [goalLagTarget, setGoalLagTarget] = useState(cycle.goalLagTarget);
   const [goalLagCurrent, setGoalLagCurrent] = useState(cycle.goalLagCurrent);
   const [savingGoal, setSavingGoal] = useState(false);
   const [goalSaved, setGoalSaved] = useState(false);
+
+  const [monthDrafts, setMonthDrafts] = useState<Record<MonthKey, string>>({
+    month1Milestone: cycle.month1Milestone,
+    month2Milestone: cycle.month2Milestone,
+    month3Milestone: cycle.month3Milestone,
+  });
+  const [savingMonth, setSavingMonth] = useState<MonthKey | null>(null);
+
+  const [expandedMonths, setExpandedMonths] = useState<Record<number, boolean>>({
+    1: currentMonth === 1,
+    2: currentMonth === 2,
+    3: currentMonth === 3,
+  });
 
   const [milestones, setMilestones] = useState<Record<number, string>>({});
   const [savingWeekId, setSavingWeekId] = useState<number | null>(null);
@@ -39,7 +95,20 @@ export function RoadmapView({
     setGoalTitle(cycle.goalTitle);
     setGoalLagTarget(cycle.goalLagTarget);
     setGoalLagCurrent(cycle.goalLagCurrent);
+    setMonthDrafts({
+      month1Milestone: cycle.month1Milestone,
+      month2Milestone: cycle.month2Milestone,
+      month3Milestone: cycle.month3Milestone,
+    });
   }, [cycle]);
+
+  useEffect(() => {
+    setExpandedMonths({
+      1: currentMonth === 1,
+      2: currentMonth === 2,
+      3: currentMonth === 3,
+    });
+  }, [currentMonth]);
 
   useEffect(() => {
     const map: Record<number, string> = {};
@@ -66,6 +135,18 @@ export function RoadmapView({
     }
   }
 
+  async function handleMonthBlur(field: MonthKey) {
+    const draft = monthDrafts[field].trim();
+    const original = cycle[field].trim();
+    if (draft === original) return;
+    setSavingMonth(field);
+    try {
+      await onUpdateCycle(cycle.id, { [field]: draft });
+    } finally {
+      setSavingMonth(null);
+    }
+  }
+
   async function handleMilestoneBlur(week: WeekSummaryDto) {
     const draft = (milestones[week.id] ?? "").trim();
     if (draft === week.milestone.trim()) return;
@@ -77,9 +158,16 @@ export function RoadmapView({
     }
   }
 
+  function toggleMonth(month: number) {
+    setExpandedMonths((prev) => ({
+      ...prev,
+      [month]: !prev[month],
+    }));
+  }
+
   return (
     <div className="space-y-5">
-      {/* Goal Card */}
+      {/* 1. 12-Week Goal Card */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -165,72 +253,160 @@ export function RoadmapView({
         </form>
       </section>
 
-      {/* W01..W12 Reverse Roadmap */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="text-base font-bold text-slate-900">
-            W01〜W12 逆算マイルストーン
+      {/* 2. 3-Month Phase Cards */}
+      <div className="space-y-4">
+        <div className="flex items-center justify-between px-1">
+          <h2 className="text-sm font-bold text-slate-800">
+            1ヶ月マイルストーン × 今月の4週間
           </h2>
           <span className="text-xs text-slate-500">
             入力欄からフォーカスを外すと自動保存されます
           </span>
         </div>
 
-        <div className="divide-y divide-slate-100">
-          {[...weeks].reverse().map((week) => {
-            const badge =
-              week.status === "reviewed"
-                ? { label: "完了", cls: "bg-emerald-50 text-emerald-700" }
-                : week.status === "active"
-                  ? { label: "進行中", cls: "bg-indigo-50 text-indigo-700" }
-                  : { label: "予定", cls: "bg-slate-100 text-slate-500" };
+        {MONTH_PHASES.map((phase) => {
+          const isCurrent = phase.month === currentMonth;
+          const isExpanded = Boolean(expandedMonths[phase.month]);
+          const phaseWeeks = weeks.filter(
+            (w) =>
+              w.weekNumber >= phase.weekStart && w.weekNumber <= phase.weekEnd,
+          );
 
-            return (
-              <div
-                key={week.id}
-                className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-3"
-              >
-                <div className="flex shrink-0 items-center gap-2 sm:w-36">
-                  <span className="w-10 text-sm font-bold text-slate-900 tabular-nums">
-                    W{String(week.weekNumber).padStart(2, "0")}
-                  </span>
+          return (
+            <section
+              key={phase.month}
+              className={`rounded-2xl border bg-white p-5 shadow-sm transition ${
+                isCurrent
+                  ? "border-indigo-300 ring-2 ring-indigo-500/10"
+                  : "border-slate-200"
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
                   <span
-                    className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${badge.cls}`}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-bold ${
+                      isCurrent
+                        ? "bg-indigo-600 text-white"
+                        : "bg-slate-100 text-slate-700"
+                    }`}
                   >
-                    {badge.label}
+                    {phase.label}（{phase.rangeLabel}）
                   </span>
-                  {(week.status === "reviewed" || week.totalTactics > 0) && (
-                    <span className="text-xs font-semibold text-slate-600 tabular-nums">
-                      {week.score}%
+                  {isCurrent && (
+                    <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700">
+                      現在フェーズ
                     </span>
                   )}
                 </div>
 
-                <div className="relative flex-1">
+                <button
+                  type="button"
+                  onClick={() => toggleMonth(phase.month)}
+                  className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                >
+                  {isExpanded ? (
+                    <>
+                      <ChevronDown className="h-4 w-4" />
+                      <span>4週間を閉じる</span>
+                    </>
+                  ) : (
+                    <>
+                      <ChevronRight className="h-4 w-4" />
+                      <span>4週間を開く</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {/* 1-Month Milestone Input */}
+              <div className="mt-3">
+                <label className="block text-[11px] font-semibold text-slate-500">
+                  {phase.label} のマイルストーン
+                </label>
+                <div className="relative mt-1">
                   <input
                     type="text"
-                    value={milestones[week.id] ?? ""}
+                    value={monthDrafts[phase.field]}
                     onChange={(e) =>
-                      setMilestones((prev) => ({
+                      setMonthDrafts((prev) => ({
                         ...prev,
-                        [week.id]: e.target.value,
+                        [phase.field]: e.target.value,
                       }))
                     }
-                    onBlur={() => handleMilestoneBlur(week)}
-                    placeholder={`W${String(week.weekNumber).padStart(2, "0")} の到達マイルストーン（1行）`}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20"
+                    onBlur={() => handleMonthBlur(phase.field)}
+                    placeholder={`${phase.label} 終了時点の到達状態（1行）`}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
                   />
-                  {savingWeekId === week.id && (
+                  {savingMonth === phase.field && (
                     <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-slate-400">
                       保存中...
                     </span>
                   )}
                 </div>
               </div>
-            );
-          })}
-        </div>
-      </section>
+
+              {/* Expanded 4 Weeks */}
+              {isExpanded && (
+                <div className="mt-4 divide-y divide-slate-100 border-t border-slate-100 pt-2">
+                  {phaseWeeks.map((week) => {
+                    const badge =
+                      week.status === "reviewed"
+                        ? { label: "完了", cls: "bg-emerald-50 text-emerald-700" }
+                        : week.status === "active"
+                          ? { label: "進行中", cls: "bg-indigo-50 text-indigo-700" }
+                          : { label: "予定", cls: "bg-slate-100 text-slate-500" };
+
+                    return (
+                      <div
+                        key={week.id}
+                        className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:gap-3"
+                      >
+                        <div className="flex shrink-0 items-center gap-2 sm:w-36">
+                          <span className="w-10 text-sm font-bold text-slate-900 tabular-nums">
+                            W{String(week.weekNumber).padStart(2, "0")}
+                          </span>
+                          <span
+                            className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${badge.cls}`}
+                          >
+                            {badge.label}
+                          </span>
+                          {(week.status === "reviewed" ||
+                            week.totalTactics > 0) && (
+                            <span className="text-xs font-semibold text-slate-600 tabular-nums">
+                              {week.score}%
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="relative flex-1">
+                          <input
+                            type="text"
+                            value={milestones[week.id] ?? ""}
+                            onChange={(e) =>
+                              setMilestones((prev) => ({
+                                ...prev,
+                                [week.id]: e.target.value,
+                              }))
+                            }
+                            onBlur={() => handleMilestoneBlur(week)}
+                            placeholder={`W${String(week.weekNumber).padStart(2, "0")} の到達マイルストーン（1行）`}
+                            className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20"
+                          />
+                          {savingWeekId === week.id && (
+                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-slate-400">
+                              保存中...
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          );
+        })}
+      </div>
     </div>
   );
 }

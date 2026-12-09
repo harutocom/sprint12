@@ -7,6 +7,9 @@ export interface CycleDto {
   goalTitle: string;
   goalLagTarget: string;
   goalLagCurrent: string;
+  month1Milestone: string;
+  month2Milestone: string;
+  month3Milestone: string;
   startDate: string;
   status: CycleStatus;
   createdAt: string;

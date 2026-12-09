@@ -14,6 +14,9 @@ export async function POST(request: Request) {
     goalTitle?: string;
     goalLagTarget?: string;
     goalLagCurrent?: string;
+    month1Milestone?: string;
+    month2Milestone?: string;
+    month3Milestone?: string;
     startDate?: string;
     milestones?: string[];
   };
@@ -49,6 +52,9 @@ export async function POST(request: Request) {
       goalTitle,
       goalLagTarget,
       goalLagCurrent: body.goalLagCurrent?.trim() ?? "",
+      month1Milestone: body.month1Milestone?.trim() ?? "",
+      month2Milestone: body.month2Milestone?.trim() ?? "",
+      month3Milestone: body.month3Milestone?.trim() ?? "",
       startDate,
       status: "active",
     })

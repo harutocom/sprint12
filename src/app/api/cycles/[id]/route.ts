@@ -22,6 +22,9 @@ export async function PATCH(
     goalTitle?: string;
     goalLagTarget?: string;
     goalLagCurrent?: string;
+    month1Milestone?: string;
+    month2Milestone?: string;
+    month3Milestone?: string;
     status?: "active" | "completed";
   };
 
@@ -37,6 +40,15 @@ export async function PATCH(
   }
   if (typeof body.goalLagCurrent === "string") {
     updates.goalLagCurrent = body.goalLagCurrent.trim();
+  }
+  if (typeof body.month1Milestone === "string") {
+    updates.month1Milestone = body.month1Milestone.trim();
+  }
+  if (typeof body.month2Milestone === "string") {
+    updates.month2Milestone = body.month2Milestone.trim();
+  }
+  if (typeof body.month3Milestone === "string") {
+    updates.month3Milestone = body.month3Milestone.trim();
   }
   if (body.status === "active" || body.status === "completed") {
     updates.status = body.status;

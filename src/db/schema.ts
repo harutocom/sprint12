@@ -14,6 +14,9 @@ export const cycles = pgTable("cycles", {
   goalTitle: text("goal_title").notNull(),
   goalLagTarget: text("goal_lag_target").notNull(),
   goalLagCurrent: text("goal_lag_current").notNull().default(""),
+  month1Milestone: text("month1_milestone").notNull().default(""),
+  month2Milestone: text("month2_milestone").notNull().default(""),
+  month3Milestone: text("month3_milestone").notNull().default(""),
   startDate: text("start_date").notNull(),
   status: text("status", { enum: ["active", "completed"] })
     .notNull()

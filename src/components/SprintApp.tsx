@@ -180,11 +180,14 @@ export function SprintApp() {
 
   async function handleUpdateCycle(
     cycleId: number,
-    payload: {
+    payload: Partial<{
       goalTitle: string;
       goalLagTarget: string;
       goalLagCurrent: string;
-    },
+      month1Milestone: string;
+      month2Milestone: string;
+      month3Milestone: string;
+    }>,
   ) {
     await fetch(`/api/cycles/${cycleId}`, {
       method: "PATCH",
@@ -378,6 +381,7 @@ export function SprintApp() {
             <RoadmapView
               cycle={state.cycle}
               weeks={state.weeks}
+              activeWeekNumber={state.activeWeek.weekNumber}
               onUpdateCycle={handleUpdateCycle}
               onUpdateWeekMilestone={handleUpdateWeekMilestone}
               onStartNewCycle={() => setCreatingNewCycle(true)}
