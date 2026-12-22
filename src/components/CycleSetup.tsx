@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Database, Rocket, Terminal } from "lucide-react";
-import { getJstToday, getMondayOfWeek } from "@/lib/dates";
+import { getJstToday } from "@/lib/dates";
 
 interface DatabaseSetupGuideProps {
   onRetry: () => void;
@@ -77,9 +77,7 @@ export function CycleSetupWizard({ onCreated }: CycleSetupWizardProps) {
   const [goalTitle, setGoalTitle] = useState("");
   const [goalLagTarget, setGoalLagTarget] = useState("");
   const [goalLagCurrent, setGoalLagCurrent] = useState("");
-  const [startDate, setStartDate] = useState(() =>
-    getMondayOfWeek(getJstToday()),
-  );
+  const [startDate, setStartDate] = useState(() => getJstToday());
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -188,7 +186,7 @@ export function CycleSetupWizard({ onCreated }: CycleSetupWizardProps) {
 
           <div>
             <label className="block text-xs font-semibold text-slate-700">
-              開始日（月曜推奨）
+              開始日（今日からすぐ始められます）
             </label>
             <input
               type="date"

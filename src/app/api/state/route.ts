@@ -5,6 +5,8 @@ import { cycles, journals, tactics, weeks } from "@/db/schema";
 import { ensureDbConfigured } from "@/lib/api-helpers";
 import {
   computeScore,
+  getCurrentWeekNumber,
+  getCycleDayNumber,
   getDayOfWeek,
   getJstToday,
   getWeekDates,
@@ -39,11 +41,14 @@ export async function GET() {
       configured: true,
       today,
       todayDayOfWeek,
+      currentWeekNumber: 1,
+      cycleDayNumber: 1,
       cycle: null,
       weeks: [],
       activeWeek: null,
       activeWeekTactics: [],
       weekJournals: [],
+      allJournals: [],
       todayJournal: null,
     };
     return NextResponse.json(empty);
@@ -85,6 +90,9 @@ export async function GET() {
     tacticsByWeek.set(t.weekId, list);
   }
 
+  const currentWeekNumber = getCurrentWeekNumber(cycleRow.startDate, today);
+  const cycleDayNumber = getCycleDayNumber(cycleRow.startDate, today);
+
   const weekSummaries: WeekSummaryDto[] = weekRows.map((w) => {
     const wt = tacticsByWeek.get(w.id) ?? [];
     const totalTactics = wt.length;
@@ -93,6 +101,17 @@ export async function GET() {
       w.status === "reviewed" && w.finalScore !== null
         ? w.finalScore
         : computeScore(completedTactics, totalTactics);
+
+    // Calendar-driven status: reviewed stays reviewed, otherwise derive from today's date
+    const status: WeekSummaryDto["status"] =
+      w.status === "reviewed"
+        ? "reviewed"
+        : w.weekNumber === currentWeekNumber
+          ? "active"
+          : w.weekNumber < currentWeekNumber
+            ? "missed"
+            : "upcoming";
+
     return {
       id: w.id,
       cycleId: w.cycleId,
@@ -100,7 +119,7 @@ export async function GET() {
       milestone: w.milestone,
       reviewNote: w.reviewNote,
       finalScore: w.finalScore,
-      status: w.status,
+      status,
       totalTactics,
       completedTactics,
       score,
@@ -108,7 +127,7 @@ export async function GET() {
   });
 
   const activeWeek =
-    weekSummaries.find((w) => w.status === "active") ??
+    weekSummaries.find((w) => w.weekNumber === currentWeekNumber) ??
     weekSummaries[weekSummaries.length - 1] ??
     null;
 
@@ -157,11 +176,14 @@ export async function GET() {
     configured: true,
     today,
     todayDayOfWeek,
+    currentWeekNumber,
+    cycleDayNumber,
     cycle: cycleDto,
     weeks: weekSummaries,
     activeWeek,
     activeWeekTactics,
     weekJournals,
+    allJournals: journalDtos,
     todayJournal,
   };
 

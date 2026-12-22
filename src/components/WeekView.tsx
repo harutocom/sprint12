@@ -10,6 +10,7 @@ interface WeekViewProps {
   cycle: CycleDto;
   activeWeek: WeekSummaryDto;
   tactics: TacticDto[];
+  today: string;
   todayDayOfWeek: number;
   onToggleTactic: (tactic: TacticDto) => Promise<void>;
   onMoveTacticDay: (tacticId: number, newDay: number) => Promise<void>;
@@ -21,6 +22,7 @@ export function WeekView({
   cycle,
   activeWeek,
   tactics,
+  today,
   todayDayOfWeek,
   onToggleTactic,
   onMoveTacticDay,
@@ -181,7 +183,7 @@ export function WeekView({
             }`}
           >
             {label}
-            {idx === todayDayOfWeek ? "・今日" : ""}
+            {weekDates[idx] === today ? "・今日" : ""}
           </button>
         ))}
       </div>
@@ -190,7 +192,7 @@ export function WeekView({
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {visibleDays.map((dayIdx) => {
           const dayTactics = tactics.filter((t) => t.dayOfWeek === dayIdx);
-          const isToday = dayIdx === todayDayOfWeek;
+          const isToday = weekDates[dayIdx] === today;
           const dateLabel = formatShortDate(weekDates[dayIdx]);
           const doneCount = dayTactics.filter((t) => t.completed).length;
 

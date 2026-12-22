@@ -10,7 +10,7 @@ interface WamViewProps {
   cycle: CycleDto;
   activeWeek: WeekSummaryDto;
   weeks: WeekSummaryDto[];
-  weekJournals: JournalDto[];
+  allJournals: JournalDto[];
   onSaveWeekReview: (weekId: number, reviewNote: string) => Promise<void>;
   onCompleteWeek: (
     weekId: number,
@@ -26,40 +26,58 @@ export function WamView({
   cycle,
   activeWeek,
   weeks,
-  weekJournals,
+  allJournals,
   onSaveWeekReview,
   onCompleteWeek,
 }: WamViewProps) {
-  const [reviewNote, setReviewNote] = useState(activeWeek.reviewNote);
+  const missedWeeks = weeks.filter((w) => w.status === "missed");
+  const selectableWeeks = [...missedWeeks, activeWeek];
+
+  const [selectedWeekId, setSelectedWeekId] = useState<number>(activeWeek.id);
+
+  useEffect(() => {
+    setSelectedWeekId((prev) =>
+      selectableWeeks.some((w) => w.id === prev) ? prev : activeWeek.id,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeWeek.id, missedWeeks.length]);
+
+  const targetWeek =
+    selectableWeeks.find((w) => w.id === selectedWeekId) ?? activeWeek;
+  const isMissedPastWeek = targetWeek.status === "missed";
+
+  const [reviewNote, setReviewNote] = useState(targetWeek.reviewNote);
   const [goalLagCurrent, setGoalLagCurrent] = useState(cycle.goalLagCurrent);
-  const [carryOverTactics, setCarryOverTactics] = useState(true);
+  const [carryOverTactics, setCarryOverTactics] = useState(!isMissedPastWeek);
   const [savingNote, setSavingNote] = useState(false);
   const [completing, setCompleting] = useState(false);
 
   useEffect(() => {
-    setReviewNote(activeWeek.reviewNote);
-  }, [activeWeek.id, activeWeek.reviewNote]);
+    setReviewNote(targetWeek.reviewNote);
+    setCarryOverTactics(targetWeek.status !== "missed");
+  }, [targetWeek.id, targetWeek.reviewNote, targetWeek.status]);
 
   useEffect(() => {
     setGoalLagCurrent(cycle.goalLagCurrent);
   }, [cycle.id, cycle.goalLagCurrent]);
 
-  const weekDates = getWeekDates(cycle.startDate, activeWeek.weekNumber);
-  const journalMap = new Map(weekJournals.map((j) => [j.date, j]));
+  const weekDates = getWeekDates(cycle.startDate, targetWeek.weekNumber);
+  const journalMap = new Map(allJournals.map((j) => [j.date, j]));
   const nextWeek = weeks.find(
-    (w) => w.weekNumber === activeWeek.weekNumber + 1,
+    (w) => w.weekNumber === targetWeek.weekNumber + 1,
   );
   const isCycleCompleted =
-    activeWeek.weekNumber === 12 && activeWeek.status === "reviewed";
+    targetWeek.weekNumber === 12 && targetWeek.status === "reviewed";
 
   async function handleComplete() {
     setCompleting(true);
     try {
-      await onCompleteWeek(activeWeek.id, {
+      await onCompleteWeek(targetWeek.id, {
         reviewNote,
         goalLagCurrent,
         carryOverTactics,
       });
+      setSelectedWeekId(activeWeek.id);
     } finally {
       setCompleting(false);
     }
@@ -67,13 +85,46 @@ export function WamView({
 
   return (
     <div className="space-y-5">
+      {/* Missed Past Weeks Switcher */}
+      {missedWeeks.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3">
+          <span className="text-xs font-semibold text-amber-800">
+            未レビューの過去週があります：
+          </span>
+          {selectableWeeks.map((w) => {
+            const selected = w.id === targetWeek.id;
+            const isCurrent = w.id === activeWeek.id;
+            return (
+              <button
+                key={w.id}
+                type="button"
+                onClick={() => setSelectedWeekId(w.id)}
+                className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                  selected
+                    ? "bg-slate-900 text-white"
+                    : "bg-white text-slate-700 ring-1 ring-amber-300 hover:bg-amber-100"
+                }`}
+              >
+                W{String(w.weekNumber).padStart(2, "0")}
+                {isCurrent ? "（今週）" : "（未レビュー）"}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* 1. Score Diagnosis */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Award className="h-5 w-5 text-indigo-600" />
           <h1 className="text-lg font-bold text-slate-900">
-            W{String(activeWeek.weekNumber).padStart(2, "0")} 週次レビュー（WAM）
+            W{String(targetWeek.weekNumber).padStart(2, "0")} 週次レビュー（WAM）
           </h1>
+          {isMissedPastWeek && (
+            <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700">
+              過去週の振り返り
+            </span>
+          )}
         </div>
         <p className="mt-1 text-xs text-slate-500">
           {formatShortDate(weekDates[0])} 〜 {formatShortDate(weekDates[6])}
@@ -81,22 +132,22 @@ export function WamView({
 
         <div className="mt-4">
           <ScoreBar
-            score={activeWeek.score}
-            completed={activeWeek.completedTactics}
-            total={activeWeek.totalTactics}
+            score={targetWeek.score}
+            completed={targetWeek.completedTactics}
+            total={targetWeek.totalTactics}
           />
         </div>
 
         <div className="mt-3 rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-600">
-          {activeWeek.totalTactics === 0 ? (
-            <span>今週はまだ戦術が登録されていません。</span>
-          ) : activeWeek.score >= 85 ? (
+          {targetWeek.totalTactics === 0 ? (
+            <span>この週はまだ戦術が登録されていません。</span>
+          ) : targetWeek.score >= 85 ? (
             <span className="font-medium text-emerald-700">
               実行スコア 85%以上を達成。実行面は順調です（もし目標の現在地が動いていなければ、来週の戦術内容＝戦略を調整します）。
             </span>
           ) : (
             <span className="font-medium text-amber-700">
-              85%未満です。意志を責めず、「戦術を詰め込みすぎていないか／曜日配置に無理がないか」を確認して来週の負荷を調整しましょう。
+              85%未満です。意志を責めず、「戦術を詰め込みすぎていないか／曜日配置に無理がないか」を確認して負荷を調整しましょう。
             </span>
           )}
         </div>
@@ -104,19 +155,21 @@ export function WamView({
 
       {/* 2. Weekly Journals + Review Form */}
       <div className="grid gap-5 lg:grid-cols-2">
-        {/* This Week's Journals */}
+        {/* Selected Week's Journals */}
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="mb-3 flex items-center gap-2">
             <BookOpen className="h-4 w-4 text-slate-600" />
             <h2 className="text-base font-bold text-slate-900">
-              今週のジャーナル（最大7日分）
+              W{String(targetWeek.weekNumber).padStart(2, "0")} のジャーナル（最大7日分）
             </h2>
           </div>
 
           <div className="space-y-2.5">
             {weekDates.map((dateStr) => {
               const entry = journalMap.get(dateStr);
-              const hasContent = Boolean(entry && entry.content.trim().length > 0);
+              const hasContent = Boolean(
+                entry && entry.content.trim().length > 0,
+              );
               return (
                 <div
                   key={dateStr}
@@ -142,7 +195,7 @@ export function WamView({
           </div>
         </section>
 
-        {/* Review & Next Week Transition */}
+        {/* Review & Complete */}
         <section className="flex flex-col space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <div>
             <h2 className="text-base font-bold text-slate-900">
@@ -152,13 +205,13 @@ export function WamView({
 
           <div>
             <label className="block text-xs font-semibold text-slate-700">
-              今週の振り返りメモ
+              W{String(targetWeek.weekNumber).padStart(2, "0")} の振り返りメモ
             </label>
             <textarea
               value={reviewNote}
               onChange={(e) => setReviewNote(e.target.value)}
               rows={5}
-              placeholder="今週うまくいったこと、詰まった理由、来週変えること..."
+              placeholder="うまくいったこと、詰まった理由、次週変えること..."
               className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50/40 p-3 text-sm leading-relaxed text-slate-900 outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20"
             />
             <div className="mt-1.5 flex justify-end">
@@ -168,7 +221,7 @@ export function WamView({
                 onClick={async () => {
                   setSavingNote(true);
                   try {
-                    await onSaveWeekReview(activeWeek.id, reviewNote);
+                    await onSaveWeekReview(targetWeek.id, reviewNote);
                   } finally {
                     setSavingNote(false);
                   }
@@ -201,7 +254,7 @@ export function WamView({
           {nextWeek ? (
             <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-3.5">
               <p className="text-xs font-bold text-indigo-900">
-                来週（W{String(nextWeek.weekNumber).padStart(2, "0")}）の逆算マイルストーン
+                次週（W{String(nextWeek.weekNumber).padStart(2, "0")}）の逆算マイルストーン
               </p>
               <p className="mt-1 text-sm text-indigo-800">
                 {nextWeek.milestone || "未設定（「12週」タブで編集できます）"}
@@ -214,7 +267,7 @@ export function WamView({
                   onChange={(e) => setCarryOverTactics(e.target.checked)}
                   className="h-4 w-4 rounded border-slate-300 text-indigo-600"
                 />
-                <span>今週の戦術を来週にも引き継ぐ（未完了状態でコピー）</span>
+                <span>この週の戦術を次週にも引き継ぐ（未完了状態でコピー）</span>
               </label>
             </div>
           ) : (
@@ -230,10 +283,18 @@ export function WamView({
               onClick={handleComplete}
               className="mt-auto inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50"
             >
-              {nextWeek ? (
+              {isMissedPastWeek ? (
+                <>
+                  <CheckSquare className="h-4 w-4" />
+                  <span>
+                    W{String(targetWeek.weekNumber).padStart(2, "0")}
+                    のレビューを確定する
+                  </span>
+                </>
+              ) : nextWeek ? (
                 <>
                   <span>
-                    W{String(activeWeek.weekNumber).padStart(2, "0")}
+                    W{String(targetWeek.weekNumber).padStart(2, "0")}
                     を締めて W{String(nextWeek.weekNumber).padStart(2, "0")}
                     へ進む
                   </span>

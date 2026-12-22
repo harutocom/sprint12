@@ -68,6 +68,32 @@ export function formatShortDate(ymd: string): string {
 }
 
 /**
+ * Returns the signed day difference (toYmd - fromYmd) using UTC midnight.
+ */
+export function diffDays(fromYmd: string, toYmd: string): number {
+  const ms = parseYmdUtc(toYmd).getTime() - parseYmdUtc(fromYmd).getTime();
+  return Math.round(ms / 86_400_000);
+}
+
+/**
+ * Returns the current week number (1..12) from cycle startDate and today.
+ * Week boundaries follow Monday..Sunday containing startDate.
+ */
+export function getCurrentWeekNumber(startDate: string, today: string): number {
+  const week1Monday = getMondayOfWeek(startDate);
+  const todayMonday = getMondayOfWeek(today);
+  const weeksElapsed = Math.floor(diffDays(week1Monday, todayMonday) / 7);
+  return Math.min(12, Math.max(1, weeksElapsed + 1));
+}
+
+/**
+ * Returns the 1-based day count from cycle startDate to today.
+ */
+export function getCycleDayNumber(startDate: string, today: string): number {
+  return diffDays(startDate, today) + 1;
+}
+
+/**
  * Compute execution score percentage (0..100).
  */
 export function computeScore(completed: number, total: number): number {

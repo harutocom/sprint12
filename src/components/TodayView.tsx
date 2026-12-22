@@ -24,6 +24,7 @@ interface TodayViewProps {
   tactics: TacticDto[];
   today: string;
   todayDayOfWeek: number;
+  cycleDayNumber: number;
   todayJournal: JournalDto | null;
   onToggleTactic: (tactic: TacticDto) => Promise<void>;
   onMoveTacticDay: (tacticId: number, newDay: number) => Promise<void>;
@@ -37,6 +38,7 @@ export function TodayView({
   tactics,
   today,
   todayDayOfWeek,
+  cycleDayNumber,
   todayJournal,
   onToggleTactic,
   onMoveTacticDay,
@@ -91,6 +93,11 @@ export function TodayView({
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-bold text-white">
               W{String(activeWeek.weekNumber).padStart(2, "0")} / 12
+            </span>
+            <span className="text-xs font-semibold text-indigo-700 tabular-nums">
+              {cycleDayNumber < 1
+                ? `開始まであと${1 - cycleDayNumber}日`
+                : `Day ${Math.min(84, cycleDayNumber)} / 84`}
             </span>
             <span className="text-xs font-medium text-slate-500">
               {formatShortDate(today)} ・ 今週あと{remainingDays}日

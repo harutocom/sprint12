@@ -29,7 +29,7 @@ const NAV_ITEMS: {
   { key: "roadmap", label: "12週", icon: MapIcon },
 ];
 
-const STATE_CACHE_KEY = "sprint12:state:v1";
+const STATE_CACHE_KEY = "sprint12:state:v2";
 
 function readStateCache(): AppStateResponse | null {
   try {
@@ -303,6 +303,14 @@ export function SprintApp() {
     await fetchState();
   }
 
+  async function handleRestartCycle(cycleId: number) {
+    await fetch(`/api/cycles/${cycleId}/restart`, {
+      method: "POST",
+    });
+    await fetchState();
+    setTab("today");
+  }
+
   if (loading) {
     return <LoadingSkeleton />;
   }
@@ -449,6 +457,7 @@ export function SprintApp() {
               tactics={state.activeWeekTactics}
               today={state.today}
               todayDayOfWeek={state.todayDayOfWeek}
+              cycleDayNumber={state.cycleDayNumber}
               todayJournal={state.todayJournal}
               onToggleTactic={handleToggleTactic}
               onMoveTacticDay={handleMoveTacticDay}
@@ -462,6 +471,7 @@ export function SprintApp() {
               cycle={state.cycle}
               activeWeek={state.activeWeek}
               tactics={state.activeWeekTactics}
+              today={state.today}
               todayDayOfWeek={state.todayDayOfWeek}
               onToggleTactic={handleToggleTactic}
               onMoveTacticDay={handleMoveTacticDay}
@@ -475,7 +485,7 @@ export function SprintApp() {
               cycle={state.cycle}
               activeWeek={state.activeWeek}
               weeks={state.weeks}
-              weekJournals={state.weekJournals}
+              allJournals={state.allJournals}
               onSaveWeekReview={handleSaveWeekReview}
               onCompleteWeek={handleCompleteWeek}
             />
@@ -488,6 +498,7 @@ export function SprintApp() {
               activeWeekNumber={state.activeWeek.weekNumber}
               onUpdateCycle={handleUpdateCycle}
               onUpdateWeekMilestone={handleUpdateWeekMilestone}
+              onRestartCycle={handleRestartCycle}
               onStartNewCycle={() => setCreatingNewCycle(true)}
             />
           )}

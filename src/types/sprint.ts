@@ -1,5 +1,5 @@
 export type CycleStatus = "active" | "completed";
-export type WeekStatus = "upcoming" | "active" | "reviewed";
+export type WeekStatus = "upcoming" | "active" | "reviewed" | "missed";
 
 export interface CycleDto {
   id: number;
@@ -50,10 +50,13 @@ export interface AppStateResponse {
   configured: boolean;
   today: string; // YYYY-MM-DD (JST)
   todayDayOfWeek: number; // 0=Mon .. 6=Sun
+  currentWeekNumber: number; // 1..12 based on calendar date
+  cycleDayNumber: number; // 1-based day count from cycle.startDate
   cycle: CycleDto | null;
   weeks: WeekSummaryDto[];
   activeWeek: WeekSummaryDto | null;
   activeWeekTactics: TacticDto[];
-  weekJournals: JournalDto[]; // 7 days for active week (or all in active week range)
+  weekJournals: JournalDto[]; // 7 days for active week
+  allJournals: JournalDto[]; // All journals in cycle (for reviewing missed past weeks)
   todayJournal: JournalDto | null;
 }
