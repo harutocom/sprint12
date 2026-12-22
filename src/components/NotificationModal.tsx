@@ -354,126 +354,83 @@ export function NotificationModal({ open, onClose }: NotificationModalProps) {
                   通知タイミング（選んだ時間帯に通知が届きます・日本時間）
                 </p>
 
-                {/* Morning */}
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 px-3.5 py-2.5">
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-slate-900">
-                      朝の確認
-                    </p>
-                    <p className="text-xs text-slate-500">今日の戦術件数</p>
+                {/* Morning / Evening / Sunday WAM slots */}
+                {[
+                  {
+                    key: "morning",
+                    title: "朝の確認",
+                    desc: "今日の戦術件数",
+                    hour: morningHour,
+                    enabled: morningEnabled,
+                    hourField: "morningHour",
+                    enabledField: "morningEnabled",
+                    setHour: setMorningHour,
+                    setEnabled: setMorningEnabled,
+                  },
+                  {
+                    key: "evening",
+                    title: "夜の振り返り",
+                    desc: "チェック＆ジャーナル",
+                    hour: eveningHour,
+                    enabled: eveningEnabled,
+                    hourField: "eveningHour",
+                    enabledField: "eveningEnabled",
+                    setHour: setEveningHour,
+                    setEnabled: setEveningEnabled,
+                  },
+                  {
+                    key: "wam",
+                    title: "日曜WAM",
+                    desc: "今週スコア確認＆来週計画",
+                    hour: wamHour,
+                    enabled: wamEnabled,
+                    hourField: "wamHour",
+                    enabledField: "wamEnabled",
+                    setHour: setWamHour,
+                    setEnabled: setWamEnabled,
+                  },
+                ].map((slot) => (
+                  <div
+                    key={slot.key}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 px-3.5 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-slate-900">
+                        {slot.title}
+                      </p>
+                      <p className="text-xs text-slate-500">{slot.desc}</p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2.5">
+                      <select
+                        aria-label={`${slot.title}の時刻`}
+                        value={slot.hour}
+                        onChange={(e) => {
+                          const h = Number(e.target.value);
+                          slot.setHour(h);
+                          void patchSetting({ [slot.hourField]: h });
+                        }}
+                        className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-700 tabular-nums outline-none focus:border-indigo-500"
+                      >
+                        {HOURS.map((h) => (
+                          <option key={h} value={h}>
+                            {formatHour(h)}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="checkbox"
+                        aria-label={`${slot.title}をON`}
+                        checked={slot.enabled}
+                        onChange={(e) => {
+                          const next = e.target.checked;
+                          slot.setEnabled(next);
+                          void patchSetting({ [slot.enabledField]: next });
+                        }}
+                        className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                      />
+                    </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-2.5">
-                    <select
-                      aria-label="朝の確認の時刻"
-                      value={morningHour}
-                      onChange={(e) => {
-                        const h = Number(e.target.value);
-                        setMorningHour(h);
-                        void patchSetting({ morningHour: h });
-                      }}
-                      className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-700 tabular-nums outline-none focus:border-indigo-500"
-                    >
-                      {HOURS.map((h) => (
-                        <option key={h} value={h}>
-                          {formatHour(h)}
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      type="checkbox"
-                      aria-label="朝の確認をON"
-                      checked={morningEnabled}
-                      onChange={(e) => {
-                        const next = e.target.checked;
-                        setMorningEnabled(next);
-                        void patchSetting({ morningEnabled: next });
-                      }}
-                      className="h-4 w-4 rounded border-slate-300 text-indigo-600"
-                    />
-                  </div>
-                </div>
-
-                {/* Evening */}
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 px-3.5 py-2.5">
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-slate-900">
-                      夜の振り返り
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      チェック＆ジャーナル
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2.5">
-                    <select
-                      aria-label="夜の振り返りの時刻"
-                      value={eveningHour}
-                      onChange={(e) => {
-                        const h = Number(e.target.value);
-                        setEveningHour(h);
-                        void patchSetting({ eveningHour: h });
-                      }}
-                      className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-700 tabular-nums outline-none focus:border-indigo-500"
-                    >
-                      {HOURS.map((h) => (
-                        <option key={h} value={h}>
-                          {formatHour(h)}
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      type="checkbox"
-                      aria-label="夜の振り返りをON"
-                      checked={eveningEnabled}
-                      onChange={(e) => {
-                        const next = e.target.checked;
-                        setEveningEnabled(next);
-                        void patchSetting({ eveningEnabled: next });
-                      }}
-                      className="h-4 w-4 rounded border-slate-300 text-indigo-600"
-                    />
-                  </div>
-                </div>
-
-                {/* Sunday WAM */}
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 px-3.5 py-2.5">
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-slate-900">
-                      日曜WAM
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      今週スコア確認＆来週計画
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2.5">
-                    <select
-                      aria-label="日曜WAMの時刻"
-                      value={wamHour}
-                      onChange={(e) => {
-                        const h = Number(e.target.value);
-                        setWamHour(h);
-                        void patchSetting({ wamHour: h });
-                      }}
-                      className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-700 tabular-nums outline-none focus:border-indigo-500"
-                    >
-                      {HOURS.map((h) => (
-                        <option key={h} value={h}>
-                          {formatHour(h)}
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      type="checkbox"
-                      aria-label="日曜WAMをON"
-                      checked={wamEnabled}
-                      onChange={(e) => {
-                        const next = e.target.checked;
-                        setWamEnabled(next);
-                        void patchSetting({ wamEnabled: next });
-                      }}
-                      className="h-4 w-4 rounded border-slate-300 text-indigo-600"
-                    />
-                  </div>
-                </div>
+                ))}
               </div>
 
               {subscribed && (
