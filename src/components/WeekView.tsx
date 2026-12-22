@@ -107,7 +107,7 @@ export function WeekView({
             <button
               type="submit"
               disabled={adding || !title.trim() || selectedDays.length === 0}
-              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-40"
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-5 text-sm font-semibold text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-40"
             >
               <Plus className="h-4 w-4" />
               <span>追加 ({selectedDays.length}日)</span>
@@ -122,7 +122,7 @@ export function WeekView({
                   key={label}
                   type="button"
                   onClick={() => toggleDay(idx)}
-                  className={`min-h-9 min-w-10 rounded-lg px-2.5 text-xs font-bold transition ${
+                  className={`min-h-9 min-w-10 rounded-lg px-2.5 text-xs font-bold transition active:scale-95 ${
                     active
                       ? "bg-indigo-600 text-white"
                       : "bg-slate-100 text-slate-600 hover:bg-slate-200"
@@ -240,7 +240,7 @@ export function WeekView({
                         <button
                           type="button"
                           onClick={() => onToggleTactic(tactic)}
-                          className="flex min-h-9 flex-1 items-start gap-2 pt-0.5 text-left"
+                          className="flex min-h-9 flex-1 items-start gap-2 pt-0.5 text-left transition active:scale-[0.98]"
                         >
                           {tactic.completed ? (
                             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
@@ -278,7 +278,7 @@ export function WeekView({
                           type="button"
                           title="削除"
                           onClick={() => onDeleteTactic(tactic.id)}
-                          className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 active:scale-90"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>

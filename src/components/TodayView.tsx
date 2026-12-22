@@ -234,7 +234,7 @@ export function TodayView({
               <button
                 type="button"
                 onClick={() => setEditingYesterday(true)}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 ring-1 ring-amber-300 hover:bg-amber-100/60"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 ring-1 ring-amber-300 transition hover:bg-amber-100/60 active:scale-95"
               >
                 <PenLine className="h-3.5 w-3.5" />
                 <span>昨日を1行書く</span>
@@ -246,7 +246,7 @@ export function TodayView({
                 type="button"
                 disabled={movingYesterday}
                 onClick={handleMoveYesterdayToToday}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-amber-700 active:scale-95 disabled:opacity-50"
               >
                 <ArrowRight className="h-3.5 w-3.5" />
                 <span>
@@ -326,7 +326,7 @@ export function TodayView({
                       <button
                         type="button"
                         onClick={() => onToggleTactic(tactic)}
-                        className="flex min-h-11 flex-1 items-center gap-3 text-left"
+                        className="flex min-h-11 flex-1 items-center gap-3 text-left transition active:scale-[0.98]"
                       >
                         {tactic.completed ? (
                           <CheckCircle2 className="h-6 w-6 shrink-0 text-emerald-600" />
@@ -350,7 +350,7 @@ export function TodayView({
                         onClick={() =>
                           setMovingId(isMoving ? null : tactic.id)
                         }
-                        className={`inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg px-2 text-xs font-medium transition ${
+                        className={`inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg px-2 text-xs font-medium transition active:scale-95 ${
                           isMoving
                             ? "bg-indigo-100 text-indigo-700"
                             : "text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
@@ -403,7 +403,7 @@ export function TodayView({
             <button
               type="submit"
               disabled={adding || !newTitle.trim()}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-40"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-40"
             >
               <Plus className="h-4 w-4" />
               <span>追加</span>
@@ -447,7 +447,7 @@ export function TodayView({
               type="button"
               onClick={handleSaveJournal}
               disabled={saveStatus === "saving"}
-              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-50"
+              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white transition hover:bg-indigo-700 active:scale-95 disabled:opacity-50"
             >
               <Save className="h-4 w-4" />
               <span>保存</span>

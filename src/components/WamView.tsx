@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowRight, Award, BookOpen, CheckSquare } from "lucide-react";
+import { ArrowRight, Award, BookOpen, CheckSquare, Loader2 } from "lucide-react";
 import { formatShortDate, getWeekDates } from "@/lib/dates";
 import type { CycleDto, JournalDto, WeekSummaryDto } from "@/types/sprint";
 import { ScoreBar } from "./ScoreBar";
@@ -281,9 +281,14 @@ export function WamView({
               type="button"
               disabled={completing}
               onClick={handleComplete}
-              className="mt-auto inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50"
+              className="mt-auto inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 active:scale-[0.98] disabled:opacity-60"
             >
-              {isMissedPastWeek ? (
+              {completing ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>処理中...</span>
+                </>
+              ) : isMissedPastWeek ? (
                 <>
                   <CheckSquare className="h-4 w-4" />
                   <span>
