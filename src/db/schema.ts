@@ -77,3 +77,16 @@ export const journals = pgTable(
     uniqueIndex("journals_cycle_date_idx").on(table.cycleId, table.date),
   ],
 );
+
+export const pushSubscriptions = pgTable("push_subscriptions", {
+  id: serial("id").primaryKey(),
+  endpoint: text("endpoint").notNull().unique(),
+  p256dh: text("p256dh").notNull(),
+  auth: text("auth").notNull(),
+  morningEnabled: boolean("morning_enabled").notNull().default(true),
+  eveningEnabled: boolean("evening_enabled").notNull().default(true),
+  wamEnabled: boolean("wam_enabled").notNull().default(true),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});

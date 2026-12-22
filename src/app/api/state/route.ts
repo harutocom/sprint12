@@ -4,6 +4,7 @@ import { getDb } from "@/db";
 import { cycles, journals, tactics, weeks } from "@/db/schema";
 import { ensureDbConfigured } from "@/lib/api-helpers";
 import {
+  addDays,
   computeScore,
   getCurrentWeekNumber,
   getCycleDayNumber,
@@ -28,6 +29,7 @@ export async function GET() {
   const db = getDb();
   const today = getJstToday();
   const todayDayOfWeek = getDayOfWeek(today);
+  const yesterday = addDays(today, -1);
 
   // Round-trip 1: Prefer active cycle ("active" < "completed"), fallback to most recent
   const [cycleRow] = await db
@@ -41,6 +43,7 @@ export async function GET() {
       configured: true,
       today,
       todayDayOfWeek,
+      yesterday,
       currentWeekNumber: 1,
       cycleDayNumber: 1,
       cycle: null,
@@ -50,6 +53,7 @@ export async function GET() {
       weekJournals: [],
       allJournals: [],
       todayJournal: null,
+      yesterdayJournal: null,
     };
     return NextResponse.json(empty);
   }
@@ -157,6 +161,8 @@ export async function GET() {
 
   const weekJournals = journalDtos.filter((j) => weekDateSet.has(j.date));
   const todayJournal = journalDtos.find((j) => j.date === today) ?? null;
+  const yesterdayJournal =
+    journalDtos.find((j) => j.date === yesterday) ?? null;
 
   const cycleDto: CycleDto = {
     id: cycleRow.id,
@@ -176,6 +182,7 @@ export async function GET() {
     configured: true,
     today,
     todayDayOfWeek,
+    yesterday,
     currentWeekNumber,
     cycleDayNumber,
     cycle: cycleDto,
@@ -185,6 +192,7 @@ export async function GET() {
     weekJournals,
     allJournals: journalDtos,
     todayJournal,
+    yesterdayJournal,
   };
 
   return NextResponse.json(response);

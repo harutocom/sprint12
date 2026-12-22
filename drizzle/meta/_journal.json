@@ -15,6 +15,13 @@
       "when": 1796782680965,
       "tag": "0001_conscious_mathemanic",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797903153085,
+      "tag": "0002_legal_husk",
+      "breakpoints": true
     }
   ]
 }

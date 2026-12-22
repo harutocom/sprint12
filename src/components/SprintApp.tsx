@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Bell,
   CalendarDays,
   CheckCircle2,
   ClipboardCheck,
@@ -11,6 +12,7 @@ import {
 import { computeScore } from "@/lib/dates";
 import type { AppStateResponse, TacticDto } from "@/types/sprint";
 import { CycleSetupWizard, DatabaseSetupGuide } from "./CycleSetup";
+import { NotificationModal } from "./NotificationModal";
 import { RoadmapView } from "./RoadmapView";
 import { TodayView } from "./TodayView";
 import { WamView } from "./WamView";
@@ -29,7 +31,7 @@ const NAV_ITEMS: {
   { key: "roadmap", label: "12週", icon: MapIcon },
 ];
 
-const STATE_CACHE_KEY = "sprint12:state:v2";
+const STATE_CACHE_KEY = "sprint12:state:v3";
 
 function readStateCache(): AppStateResponse | null {
   try {
@@ -115,6 +117,7 @@ export function SprintApp() {
   const [loading, setLoading] = useState<boolean>(true);
   const [syncing, setSyncing] = useState<boolean>(false);
   const [creatingNewCycle, setCreatingNewCycle] = useState<boolean>(false);
+  const [notifOpen, setNotifOpen] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const hasCachedStateRef = useRef<boolean>(false);
 
@@ -210,6 +213,20 @@ export function SprintApp() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ dayOfWeek: newDay }),
     });
+    await fetchState();
+  }
+
+  async function handleMoveTacticsToToday(tacticIds: number[]) {
+    if (!state) return;
+    await Promise.all(
+      tacticIds.map((id) =>
+        fetch(`/api/tactics/${id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ dayOfWeek: state.todayDayOfWeek }),
+        }),
+      ),
+    );
     await fetchState();
   }
 
@@ -408,22 +425,33 @@ export function SprintApp() {
           })}
         </nav>
 
-        <div className="mt-auto rounded-xl bg-slate-50 p-3">
-          <div className="flex items-center justify-between gap-1.5 text-[11px] font-semibold text-slate-500">
-            <span className="flex items-center gap-1.5">
-              <Compass className="h-3.5 w-3.5" />
-              <span>今週のスコア</span>
-            </span>
-            {syncing && (
-              <span
-                title="同期中"
-                className="h-2 w-2 animate-pulse rounded-full bg-indigo-500"
-              />
-            )}
+        <div className="mt-auto space-y-2">
+          <button
+            type="button"
+            onClick={() => setNotifOpen(true)}
+            className="flex w-full items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+          >
+            <Bell className="h-4 w-4 text-slate-500" />
+            <span>通知設定</span>
+          </button>
+
+          <div className="rounded-xl bg-slate-50 p-3">
+            <div className="flex items-center justify-between gap-1.5 text-[11px] font-semibold text-slate-500">
+              <span className="flex items-center gap-1.5">
+                <Compass className="h-3.5 w-3.5" />
+                <span>今週のスコア</span>
+              </span>
+              {syncing && (
+                <span
+                  title="同期中"
+                  className="h-2 w-2 animate-pulse rounded-full bg-indigo-500"
+                />
+              )}
+            </div>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">
+              {state.activeWeek.score}%
+            </p>
           </div>
-          <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">
-            {state.activeWeek.score}%
-          </p>
         </div>
       </aside>
 
@@ -443,10 +471,20 @@ export function SprintApp() {
               />
             )}
           </div>
-          <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700 tabular-nums">
-            W{String(state.activeWeek.weekNumber).padStart(2, "0")} ・{" "}
-            {state.activeWeek.score}%
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700 tabular-nums">
+              W{String(state.activeWeek.weekNumber).padStart(2, "0")} ・{" "}
+              {state.activeWeek.score}%
+            </span>
+            <button
+              type="button"
+              aria-label="通知設定"
+              onClick={() => setNotifOpen(true)}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+            >
+              <Bell className="h-4 w-4" />
+            </button>
+          </div>
         </header>
 
         <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6 sm:py-8">
@@ -456,11 +494,14 @@ export function SprintApp() {
               activeWeek={state.activeWeek}
               tactics={state.activeWeekTactics}
               today={state.today}
+              yesterday={state.yesterday}
               todayDayOfWeek={state.todayDayOfWeek}
               cycleDayNumber={state.cycleDayNumber}
               todayJournal={state.todayJournal}
+              yesterdayJournal={state.yesterdayJournal}
               onToggleTactic={handleToggleTactic}
               onMoveTacticDay={handleMoveTacticDay}
+              onMoveTacticsToToday={handleMoveTacticsToToday}
               onAddTactic={handleAddTactic}
               onSaveJournal={handleSaveJournal}
             />
@@ -526,6 +567,11 @@ export function SprintApp() {
           })}
         </div>
       </nav>
+
+      <NotificationModal
+        open={notifOpen}
+        onClose={() => setNotifOpen(false)}
+      />
     </div>
   );
 }
