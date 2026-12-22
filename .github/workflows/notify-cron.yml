@@ -1,0 +1,25 @@
+name: Notify Cron
+
+on:
+  schedule:
+    # Every hour on the hour (UTC); the app matches against each device's JST hour
+    - cron: "0 * * * *"
+  workflow_dispatch:
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Sprint12 push notifications
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "APP_URL or CRON_SECRET secret is not set yet. Skipping."
+            exit 0
+          fi
+          TARGET_URL="${APP_URL%/}/api/cron/notify?slot=auto"
+          echo "Calling $TARGET_URL"
+          curl -fsS -H "Authorization: Bearer $CRON_SECRET" "$TARGET_URL"
+          echo ""

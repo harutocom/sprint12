@@ -86,6 +86,9 @@ export const pushSubscriptions = pgTable("push_subscriptions", {
   morningEnabled: boolean("morning_enabled").notNull().default(true),
   eveningEnabled: boolean("evening_enabled").notNull().default(true),
   wamEnabled: boolean("wam_enabled").notNull().default(true),
+  morningHour: integer("morning_hour").notNull().default(8),
+  eveningHour: integer("evening_hour").notNull().default(22),
+  wamHour: integer("wam_hour").notNull().default(20),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

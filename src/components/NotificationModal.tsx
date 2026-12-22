@@ -8,6 +8,12 @@ interface NotificationModalProps {
   onClose: () => void;
 }
 
+const HOURS = Array.from({ length: 24 }, (_, i) => i);
+
+function formatHour(hour: number): string {
+  return `${String(hour).padStart(2, "0")}:00`;
+}
+
 function urlBase64ToUint8Array(base64String: string): ArrayBuffer {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
   const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
@@ -31,6 +37,9 @@ export function NotificationModal({ open, onClose }: NotificationModalProps) {
   const [morningEnabled, setMorningEnabled] = useState(true);
   const [eveningEnabled, setEveningEnabled] = useState(true);
   const [wamEnabled, setWamEnabled] = useState(true);
+  const [morningHour, setMorningHour] = useState(8);
+  const [eveningHour, setEveningHour] = useState(22);
+  const [wamHour, setWamHour] = useState(20);
   const [message, setMessage] = useState<{
     type: "ok" | "error";
     text: string;
@@ -86,6 +95,9 @@ export function NotificationModal({ open, onClose }: NotificationModalProps) {
               morningEnabled?: boolean;
               eveningEnabled?: boolean;
               wamEnabled?: boolean;
+              morningHour?: number;
+              eveningHour?: number;
+              wamHour?: number;
             };
             if (!cancelled) {
               setSubscribed(subData.subscribed);
@@ -97,6 +109,15 @@ export function NotificationModal({ open, onClose }: NotificationModalProps) {
               }
               if (typeof subData.wamEnabled === "boolean") {
                 setWamEnabled(subData.wamEnabled);
+              }
+              if (typeof subData.morningHour === "number") {
+                setMorningHour(subData.morningHour);
+              }
+              if (typeof subData.eveningHour === "number") {
+                setEveningHour(subData.eveningHour);
+              }
+              if (typeof subData.wamHour === "number") {
+                setWamHour(subData.wamHour);
               }
             }
           }
@@ -158,6 +179,9 @@ export function NotificationModal({ open, onClose }: NotificationModalProps) {
           morningEnabled,
           eveningEnabled,
           wamEnabled,
+          morningHour,
+          eveningHour,
+          wamHour,
         }),
       });
       if (!res.ok) throw new Error("登録に失敗しました");
@@ -202,22 +226,17 @@ export function NotificationModal({ open, onClose }: NotificationModalProps) {
     }
   }
 
-  async function handleToggleSlot(
-    slot: "morningEnabled" | "eveningEnabled" | "wamEnabled",
-    nextVal: boolean,
-  ) {
-    if (slot === "morningEnabled") setMorningEnabled(nextVal);
-    if (slot === "eveningEnabled") setEveningEnabled(nextVal);
-    if (slot === "wamEnabled") setWamEnabled(nextVal);
-
+  async function patchSetting(payload: Record<string, boolean | number>) {
     if (!subscribed || !endpoint) return;
     setMessage(null);
     try {
-      await fetch("/api/push/subscribe", {
+      const res = await fetch("/api/push/subscribe", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ endpoint, [slot]: nextVal }),
+        body: JSON.stringify({ endpoint, ...payload }),
       });
+      if (!res.ok) throw new Error("update failed");
+      setMessage({ type: "ok", text: "通知設定を保存しました。" });
     } catch {
       setMessage({ type: "error", text: "設定の更新に失敗しました。" });
     }
@@ -291,8 +310,10 @@ export function NotificationModal({ open, onClose }: NotificationModalProps) {
             </div>
           ) : !configured ? (
             <div className="rounded-xl bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-800">
-              サーバー側の環境変数（<code className="font-mono">VAPID_PUBLIC_KEY</code>{" "}
-              など）が未設定です。Vercel に設定・再デプロイ後、ここから通知をONにできます。
+              サーバー側の環境変数（
+              <code className="font-mono">VAPID_PUBLIC_KEY</code>{" "}
+              など）が未設定です。Vercel
+              に設定・再デプロイ後、ここから通知をONにできます。
             </div>
           ) : (
             <>
@@ -330,63 +351,129 @@ export function NotificationModal({ open, onClose }: NotificationModalProps) {
 
               <div className="space-y-2">
                 <p className="text-xs font-semibold text-slate-600">
-                  通知タイミング（Vercel無料枠のため指定時間帯に届きます）
+                  通知タイミング（選んだ時間帯に通知が届きます・日本時間）
                 </p>
 
-                <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200 px-3.5 py-2.5">
-                  <div>
+                {/* Morning */}
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 px-3.5 py-2.5">
+                  <div className="min-w-0">
                     <p className="text-sm font-medium text-slate-900">
-                      朝の確認（8時台）
+                      朝の確認
                     </p>
                     <p className="text-xs text-slate-500">今日の戦術件数</p>
                   </div>
-                  <input
-                    type="checkbox"
-                    checked={morningEnabled}
-                    onChange={(e) =>
-                      void handleToggleSlot("morningEnabled", e.target.checked)
-                    }
-                    className="h-4 w-4 rounded border-slate-300 text-indigo-600"
-                  />
-                </label>
+                  <div className="flex shrink-0 items-center gap-2.5">
+                    <select
+                      aria-label="朝の確認の時刻"
+                      value={morningHour}
+                      onChange={(e) => {
+                        const h = Number(e.target.value);
+                        setMorningHour(h);
+                        void patchSetting({ morningHour: h });
+                      }}
+                      className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-700 tabular-nums outline-none focus:border-indigo-500"
+                    >
+                      {HOURS.map((h) => (
+                        <option key={h} value={h}>
+                          {formatHour(h)}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="checkbox"
+                      aria-label="朝の確認をON"
+                      checked={morningEnabled}
+                      onChange={(e) => {
+                        const next = e.target.checked;
+                        setMorningEnabled(next);
+                        void patchSetting({ morningEnabled: next });
+                      }}
+                      className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                    />
+                  </div>
+                </div>
 
-                <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200 px-3.5 py-2.5">
-                  <div>
+                {/* Evening */}
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 px-3.5 py-2.5">
+                  <div className="min-w-0">
                     <p className="text-sm font-medium text-slate-900">
-                      夜の振り返り（22時台）
+                      夜の振り返り
                     </p>
                     <p className="text-xs text-slate-500">
                       チェック＆ジャーナル
                     </p>
                   </div>
-                  <input
-                    type="checkbox"
-                    checked={eveningEnabled}
-                    onChange={(e) =>
-                      void handleToggleSlot("eveningEnabled", e.target.checked)
-                    }
-                    className="h-4 w-4 rounded border-slate-300 text-indigo-600"
-                  />
-                </label>
+                  <div className="flex shrink-0 items-center gap-2.5">
+                    <select
+                      aria-label="夜の振り返りの時刻"
+                      value={eveningHour}
+                      onChange={(e) => {
+                        const h = Number(e.target.value);
+                        setEveningHour(h);
+                        void patchSetting({ eveningHour: h });
+                      }}
+                      className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-700 tabular-nums outline-none focus:border-indigo-500"
+                    >
+                      {HOURS.map((h) => (
+                        <option key={h} value={h}>
+                          {formatHour(h)}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="checkbox"
+                      aria-label="夜の振り返りをON"
+                      checked={eveningEnabled}
+                      onChange={(e) => {
+                        const next = e.target.checked;
+                        setEveningEnabled(next);
+                        void patchSetting({ eveningEnabled: next });
+                      }}
+                      className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                    />
+                  </div>
+                </div>
 
-                <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200 px-3.5 py-2.5">
-                  <div>
+                {/* Sunday WAM */}
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 px-3.5 py-2.5">
+                  <div className="min-w-0">
                     <p className="text-sm font-medium text-slate-900">
-                      日曜WAM（20時台）
+                      日曜WAM
                     </p>
                     <p className="text-xs text-slate-500">
                       今週スコア確認＆来週計画
                     </p>
                   </div>
-                  <input
-                    type="checkbox"
-                    checked={wamEnabled}
-                    onChange={(e) =>
-                      void handleToggleSlot("wamEnabled", e.target.checked)
-                    }
-                    className="h-4 w-4 rounded border-slate-300 text-indigo-600"
-                  />
-                </label>
+                  <div className="flex shrink-0 items-center gap-2.5">
+                    <select
+                      aria-label="日曜WAMの時刻"
+                      value={wamHour}
+                      onChange={(e) => {
+                        const h = Number(e.target.value);
+                        setWamHour(h);
+                        void patchSetting({ wamHour: h });
+                      }}
+                      className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-700 tabular-nums outline-none focus:border-indigo-500"
+                    >
+                      {HOURS.map((h) => (
+                        <option key={h} value={h}>
+                          {formatHour(h)}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="checkbox"
+                      aria-label="日曜WAMをON"
+                      checked={wamEnabled}
+                      onChange={(e) => {
+                        const next = e.target.checked;
+                        setWamEnabled(next);
+                        void patchSetting({ wamEnabled: next });
+                      }}
+                      className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                    />
+                  </div>
+                </div>
               </div>
 
               {subscribed && (

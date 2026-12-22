@@ -6,6 +6,16 @@ import { ensureDbConfigured } from "@/lib/api-helpers";
 
 export const dynamic = "force-dynamic";
 
+function parseHour(value: unknown, fallback: number): number {
+  if (typeof value !== "number" || !Number.isInteger(value)) return fallback;
+  if (value < 0 || value > 23) return fallback;
+  return value;
+}
+
+function isValidHour(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 23;
+}
+
 export async function GET(request: Request) {
   const unconfigured = ensureDbConfigured();
   if (unconfigured) return unconfigured;
@@ -32,6 +42,9 @@ export async function GET(request: Request) {
     morningEnabled: sub.morningEnabled,
     eveningEnabled: sub.eveningEnabled,
     wamEnabled: sub.wamEnabled,
+    morningHour: sub.morningHour,
+    eveningHour: sub.eveningHour,
+    wamHour: sub.wamHour,
   });
 }
 
@@ -48,6 +61,9 @@ export async function POST(request: Request) {
     morningEnabled?: boolean;
     eveningEnabled?: boolean;
     wamEnabled?: boolean;
+    morningHour?: number;
+    eveningHour?: number;
+    wamHour?: number;
   };
 
   const endpoint = body.endpoint?.trim();
@@ -67,6 +83,9 @@ export async function POST(request: Request) {
     typeof body.eveningEnabled === "boolean" ? body.eveningEnabled : true;
   const wamEnabled =
     typeof body.wamEnabled === "boolean" ? body.wamEnabled : true;
+  const morningHour = parseHour(body.morningHour, 8);
+  const eveningHour = parseHour(body.eveningHour, 22);
+  const wamHour = parseHour(body.wamHour, 20);
 
   const db = getDb();
   const [saved] = await db
@@ -78,6 +97,9 @@ export async function POST(request: Request) {
       morningEnabled,
       eveningEnabled,
       wamEnabled,
+      morningHour,
+      eveningHour,
+      wamHour,
       updatedAt: new Date(),
     })
     .onConflictDoUpdate({
@@ -88,6 +110,9 @@ export async function POST(request: Request) {
         morningEnabled,
         eveningEnabled,
         wamEnabled,
+        morningHour,
+        eveningHour,
+        wamHour,
         updatedAt: new Date(),
       },
     })
@@ -98,6 +123,9 @@ export async function POST(request: Request) {
     morningEnabled: saved.morningEnabled,
     eveningEnabled: saved.eveningEnabled,
     wamEnabled: saved.wamEnabled,
+    morningHour: saved.morningHour,
+    eveningHour: saved.eveningHour,
+    wamHour: saved.wamHour,
   });
 }
 
@@ -110,6 +138,9 @@ export async function PATCH(request: Request) {
     morningEnabled?: boolean;
     eveningEnabled?: boolean;
     wamEnabled?: boolean;
+    morningHour?: number;
+    eveningHour?: number;
+    wamHour?: number;
   };
 
   const endpoint = body.endpoint?.trim();
@@ -132,6 +163,15 @@ export async function PATCH(request: Request) {
   if (typeof body.wamEnabled === "boolean") {
     updates.wamEnabled = body.wamEnabled;
   }
+  if (isValidHour(body.morningHour)) {
+    updates.morningHour = body.morningHour;
+  }
+  if (isValidHour(body.eveningHour)) {
+    updates.eveningHour = body.eveningHour;
+  }
+  if (isValidHour(body.wamHour)) {
+    updates.wamHour = body.wamHour;
+  }
 
   const db = getDb();
   const [updated] = await db
@@ -152,6 +192,9 @@ export async function PATCH(request: Request) {
     morningEnabled: updated.morningEnabled,
     eveningEnabled: updated.eveningEnabled,
     wamEnabled: updated.wamEnabled,
+    morningHour: updated.morningHour,
+    eveningHour: updated.eveningHour,
+    wamHour: updated.wamHour,
   });
 }
 

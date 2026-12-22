@@ -13,6 +13,18 @@ export function getJstToday(): string {
 }
 
 /**
+ * Returns current hour (0..23) in Asia/Tokyo.
+ */
+export function getJstHour(): number {
+  const formatted = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Tokyo",
+    hour: "numeric",
+    hour12: false,
+  }).format(new Date());
+  return Number(formatted) % 24;
+}
+
+/**
  * Parse YYYY-MM-DD into a UTC Date at midnight to avoid local TZ shift during arithmetic.
  */
 function parseYmdUtc(ymd: string): Date {

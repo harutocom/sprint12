@@ -7,6 +7,7 @@ import {
   computeScore,
   getCurrentWeekNumber,
   getDayOfWeek,
+  getJstHour,
   getJstToday,
 } from "@/lib/dates";
 import { isPushConfigured, sendPushPayload } from "@/lib/push";
@@ -14,6 +15,50 @@ import { isPushConfigured, sendPushPayload } from "@/lib/push";
 export const dynamic = "force-dynamic";
 
 type NotifySlot = "morning" | "evening" | "wam";
+
+function buildMessage(
+  slot: NotifySlot,
+  info: {
+    hasCycle: boolean;
+    weekLabel: string;
+    total: number;
+    score: number;
+    todayRemaining: number;
+  },
+): { title: string; body: string; url: string } {
+  if (!info.hasCycle) {
+    return {
+      title: "Sprint12",
+      body: "今日の戦術を確認しましょう",
+      url: "/",
+    };
+  }
+  if (slot === "morning") {
+    return {
+      title: `Sprint12 ・ ${info.weekLabel} 朝の確認`,
+      body:
+        info.todayRemaining > 0
+          ? `今日の戦術はあと ${info.todayRemaining} 件。今日も一歩進めよう`
+          : `${info.weekLabel}（現在 ${info.score}%）。今日の戦術を1つ開いて確認しよう`,
+      url: "/",
+    };
+  }
+  if (slot === "evening") {
+    return {
+      title: `Sprint12 ・ ${info.weekLabel} 夜の振り返り`,
+      body:
+        info.total > 0
+          ? `今日のチェック＆ひとこと（現在スコア ${info.score}%）`
+          : `今日のひとことジャーナルを残しておこう`,
+      url: "/",
+    };
+  }
+  return {
+    title: `Sprint12 ・ ${info.weekLabel} 週次レビュー（WAM）`,
+    body: `今週の実行スコアは ${info.score}%。振り返って来週の戦術を決めよう`,
+    url: "/",
+  };
+}
 
 export async function GET(request: Request) {
   const unconfigured = ensureDbConfigured();
@@ -35,28 +80,21 @@ export async function GET(request: Request) {
   }
 
   const { searchParams } = new URL(request.url);
-  const rawSlot = searchParams.get("slot");
-  const slot: NotifySlot =
-    rawSlot === "evening" || rawSlot === "wam" ? rawSlot : "morning";
+  const rawSlot = searchParams.get("slot") ?? "auto";
 
   const db = getDb();
-  const subs = await db
-    .select()
-    .from(pushSubscriptions)
-    .where(
-      slot === "morning"
-        ? eq(pushSubscriptions.morningEnabled, true)
-        : slot === "evening"
-          ? eq(pushSubscriptions.eveningEnabled, true)
-          : eq(pushSubscriptions.wamEnabled, true),
-    );
-
-  if (subs.length === 0) {
-    return NextResponse.json({ slot, sent: 0, skipped: "no subscribers" });
+  const allSubs = await db.select().from(pushSubscriptions);
+  if (allSubs.length === 0) {
+    return NextResponse.json({
+      mode: rawSlot,
+      sent: 0,
+      skipped: "no subscribers",
+    });
   }
 
   const today = getJstToday();
-  const todayDow = getDayOfWeek(today);
+  const todayDow = getDayOfWeek(today); // 0=Mon .. 6=Sun
+  const currentHour = getJstHour();
 
   const [cycleRow] = await db
     .select()
@@ -64,8 +102,13 @@ export async function GET(request: Request) {
     .orderBy(asc(cycles.status), desc(cycles.createdAt))
     .limit(1);
 
-  let title = "Sprint12";
-  let body = "今日の戦術を確認しましょう";
+  let info = {
+    hasCycle: false,
+    weekLabel: "W01",
+    total: 0,
+    score: 0,
+    todayRemaining: 0,
+  };
 
   if (cycleRow) {
     const weekNumber = getCurrentWeekNumber(cycleRow.startDate, today);
@@ -93,24 +136,60 @@ export async function GET(request: Request) {
       (t) => t.dayOfWeek === todayDow && !t.completed,
     ).length;
 
-    if (slot === "morning") {
-      title = `Sprint12 ・ ${weekLabel} 朝の確認`;
-      body =
-        todayRemaining > 0
-          ? `今日の戦術はあと ${todayRemaining} 件。今日も一歩進めよう`
-          : `${weekLabel}（現在 ${score}%）。今日の戦術を1つ開いて確認しよう`;
-    } else if (slot === "evening") {
-      title = `Sprint12 ・ ${weekLabel} 夜の振り返り`;
-      body =
-        total > 0
-          ? `今日のチェック＆ひとこと（現在スコア ${score}%）`
-          : `今日のひとことジャーナルを残しておこう`;
-    } else {
-      title = `Sprint12 ・ ${weekLabel} 週次レビュー（WAM）`;
-      body = `今週の実行スコアは ${score}%。振り返って来週の戦術を決めよう`;
-    }
+    info = { hasCycle: true, weekLabel, total, score, todayRemaining };
   }
 
-  const result = await sendPushPayload(subs, { title, body, url: "/" });
-  return NextResponse.json({ slot, ...result });
+  // Manual single-slot trigger (?slot=morning|evening|wam)
+  if (rawSlot === "morning" || rawSlot === "evening" || rawSlot === "wam") {
+    const targets = allSubs.filter((s) =>
+      rawSlot === "morning"
+        ? s.morningEnabled
+        : rawSlot === "evening"
+          ? s.eveningEnabled
+          : s.wamEnabled,
+    );
+    if (targets.length === 0) {
+      return NextResponse.json({
+        mode: rawSlot,
+        sent: 0,
+        skipped: "no matching subscribers",
+      });
+    }
+    const result = await sendPushPayload(targets, buildMessage(rawSlot, info));
+    return NextResponse.json({ mode: rawSlot, ...result });
+  }
+
+  // Auto hourly mode (?slot=auto or omitted)
+  const morningTargets = allSubs.filter(
+    (s) => s.morningEnabled && s.morningHour === currentHour,
+  );
+  const eveningTargets = allSubs.filter(
+    (s) => s.eveningEnabled && s.eveningHour === currentHour,
+  );
+  const wamTargets =
+    todayDow === 6
+      ? allSubs.filter((s) => s.wamEnabled && s.wamHour === currentHour)
+      : [];
+
+  const [morningRes, eveningRes, wamRes] = await Promise.all([
+    morningTargets.length > 0
+      ? sendPushPayload(morningTargets, buildMessage("morning", info))
+      : Promise.resolve({ sent: 0, removed: 0, failed: 0 }),
+    eveningTargets.length > 0
+      ? sendPushPayload(eveningTargets, buildMessage("evening", info))
+      : Promise.resolve({ sent: 0, removed: 0, failed: 0 }),
+    wamTargets.length > 0
+      ? sendPushPayload(wamTargets, buildMessage("wam", info))
+      : Promise.resolve({ sent: 0, removed: 0, failed: 0 }),
+  ]);
+
+  return NextResponse.json({
+    mode: "auto",
+    jstDate: today,
+    jstHour: currentHour,
+    jstDayOfWeek: todayDow,
+    morning: morningRes,
+    evening: eveningRes,
+    wam: wamRes,
+  });
 }
