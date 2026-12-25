@@ -19,6 +19,7 @@ import { LifeCountdown } from "./LifeCountdown";
 import { LifeSettingsModal } from "./LifeSettingsModal";
 import { LoadingSkeleton } from "./LoadingSkeleton";
 import { NotificationModal } from "./NotificationModal";
+import { StudyView } from "./StudyView";
 import { TasksView } from "./TasksView";
 import { TwelveWeekHub } from "./TwelveWeekHub";
 import { TodayView } from "./TodayView";
@@ -75,6 +76,11 @@ export function SprintApp() {
     handleToggleTask,
     handleUpdateTask,
     handleDeleteTask,
+    handleAddStudySubject,
+    handleUpdateStudySubject,
+    handleDeleteStudySubject,
+    handleAddStudyLog,
+    handleDeleteStudyLog,
   } = useSprintState();
 
   if (loading) {
@@ -259,6 +265,8 @@ export function SprintApp() {
               habits={state.habits}
               habitLogs={state.habitLogs}
               tasks={state.tasks}
+              studySubjects={state.studySubjects}
+              studyLogs={state.studyLogs}
               onToggleTactic={handleToggleTactic}
               onMoveTacticDay={handleMoveTacticDay}
               onMoveTacticsToToday={handleMoveTacticsToToday}
@@ -269,6 +277,7 @@ export function SprintApp() {
               onAddTask={handleAddTask}
               onOpenHabitsTab={() => setTab("habits")}
               onOpenTasksTab={() => setTab("tasks")}
+              onOpenStudyTab={() => setTab("study")}
             />
           )}
 
@@ -312,15 +321,17 @@ export function SprintApp() {
           )}
 
           {tab === "study" && (
-            <section className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center shadow-sm">
-              <BookOpen className="mx-auto h-8 w-8 text-slate-400" />
-              <h1 className="mt-3 text-base font-bold text-slate-900">
-                勉強時間・ログ管理（Phase 3 で追加予定）
-              </h1>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
-                科目別タイマー計測・手動時間入力・やったこと1行ログ・控えめな「次にやること」をここに追加します。
-              </p>
-            </section>
+            <StudyView
+              subjects={state.studySubjects}
+              logs={state.studyLogs}
+              today={state.today}
+              yesterday={state.yesterday}
+              onAddSubject={handleAddStudySubject}
+              onUpdateSubject={handleUpdateStudySubject}
+              onDeleteSubject={handleDeleteStudySubject}
+              onAddLog={handleAddStudyLog}
+              onDeleteLog={handleDeleteStudyLog}
+            />
           )}
 
           {tab === "habits" && (

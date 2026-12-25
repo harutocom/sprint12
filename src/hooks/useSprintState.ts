@@ -18,6 +18,8 @@ import type {
   HabitKind,
   HabitLogDto,
   JournalDto,
+  StudyLogDto,
+  StudySubjectDto,
   TacticDto,
   TaskDto,
   TaskPriority,
@@ -1092,6 +1094,311 @@ export function useSprintState() {
     }
   }
 
+  async function handleAddStudySubject(payload: {
+    title: string;
+    weeklyGoalMinutes: number;
+    nextNote?: string;
+  }) {
+    const trimmed = payload.title.trim();
+    if (!trimmed) return;
+    const weeklyGoalMinutes = Math.max(
+      0,
+      Math.min(10080, Math.round(payload.weeklyGoalMinutes)),
+    );
+    const nextNote = payload.nextNote?.trim() ?? "";
+
+    const tempId = -Math.floor(Date.now() % 1_000_000_000);
+    const maxOrder = (state?.studySubjects ?? []).reduce(
+      (m, s) => Math.max(m, s.sortOrder),
+      -1,
+    );
+    const optimistic: StudySubjectDto = {
+      id: tempId,
+      title: trimmed,
+      weeklyGoalMinutes,
+      nextNote,
+      sortOrder: maxOrder + 1,
+      active: true,
+      totalMinutes: 0,
+      createdAt: new Date().toISOString(),
+    };
+
+    setState((prev) => {
+      if (!prev) return prev;
+      const nextState: AppStateResponse = {
+        ...prev,
+        studySubjects: [...prev.studySubjects, optimistic],
+      };
+      writeStateCache(nextState);
+      return nextState;
+    });
+
+    try {
+      const res = await fetch("/api/study/subjects", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: trimmed,
+          weeklyGoalMinutes,
+          nextNote,
+        }),
+      });
+      if (!res.ok) throw new Error("POST failed");
+      const data = (await res.json()) as { subject?: StudySubjectDto };
+      if (data.subject) {
+        const saved = data.subject;
+        setState((prev) => {
+          if (!prev) return prev;
+          const nextState: AppStateResponse = {
+            ...prev,
+            studySubjects: prev.studySubjects.map((s) =>
+              s.id === tempId ? saved : s,
+            ),
+          };
+          writeStateCache(nextState);
+          return nextState;
+        });
+      }
+    } catch {
+      setState((prev) => {
+        if (!prev) return prev;
+        const nextState: AppStateResponse = {
+          ...prev,
+          studySubjects: prev.studySubjects.filter((s) => s.id !== tempId),
+        };
+        writeStateCache(nextState);
+        return nextState;
+      });
+      showErrorToast("科目の追加に失敗しました");
+    }
+  }
+
+  async function handleUpdateStudySubject(
+    subjectId: number,
+    payload: Partial<{
+      title: string;
+      weeklyGoalMinutes: number;
+      nextNote: string;
+    }>,
+  ) {
+    const prevSubject = state?.studySubjects.find((s) => s.id === subjectId);
+    if (!prevSubject) return;
+
+    setState((prev) => {
+      if (!prev) return prev;
+      const nextState: AppStateResponse = {
+        ...prev,
+        studySubjects: prev.studySubjects.map((s) =>
+          s.id === subjectId ? { ...s, ...payload } : s,
+        ),
+      };
+      writeStateCache(nextState);
+      return nextState;
+    });
+
+    if (subjectId < 0) return;
+    try {
+      const res = await fetch(`/api/study/subjects/${subjectId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error("PATCH failed");
+      const data = (await res.json()) as { subject?: StudySubjectDto };
+      if (data.subject) {
+        const saved = data.subject;
+        setState((prev) => {
+          if (!prev) return prev;
+          const nextState: AppStateResponse = {
+            ...prev,
+            studySubjects: prev.studySubjects.map((s) =>
+              s.id === subjectId ? saved : s,
+            ),
+          };
+          writeStateCache(nextState);
+          return nextState;
+        });
+      }
+    } catch {
+      setState((prev) => {
+        if (!prev) return prev;
+        const nextState: AppStateResponse = {
+          ...prev,
+          studySubjects: prev.studySubjects.map((s) =>
+            s.id === subjectId ? prevSubject : s,
+          ),
+        };
+        writeStateCache(nextState);
+        return nextState;
+      });
+      showErrorToast("科目の更新に失敗しました");
+    }
+  }
+
+  async function handleDeleteStudySubject(subjectId: number) {
+    const prevSubjects = state?.studySubjects ?? [];
+    setState((prev) => {
+      if (!prev) return prev;
+      const nextState: AppStateResponse = {
+        ...prev,
+        studySubjects: prev.studySubjects.filter((s) => s.id !== subjectId),
+      };
+      writeStateCache(nextState);
+      return nextState;
+    });
+
+    if (subjectId < 0) return;
+    try {
+      const res = await fetch(`/api/study/subjects/${subjectId}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) throw new Error("DELETE failed");
+    } catch {
+      setState((prev) => {
+        if (!prev) return prev;
+        const nextState: AppStateResponse = {
+          ...prev,
+          studySubjects: prevSubjects,
+        };
+        writeStateCache(nextState);
+        return nextState;
+      });
+      showErrorToast("科目の削除に失敗しました");
+    }
+  }
+
+  async function handleAddStudyLog(payload: {
+    subjectId: number;
+    date: string;
+    minutes: number;
+    memo: string;
+    nextNote: string;
+  }) {
+    const minutes = Math.round(payload.minutes);
+    if (payload.subjectId <= 0 || minutes < 1 || minutes > 1440) return;
+    const memo = payload.memo.trim();
+    const nextNote = payload.nextNote.trim();
+
+    const prevSubjects = state?.studySubjects ?? [];
+    const tempId = -Math.floor(Date.now() % 1_000_000_000);
+    const optimistic: StudyLogDto = {
+      id: tempId,
+      subjectId: payload.subjectId,
+      date: payload.date,
+      minutes,
+      memo,
+      nextNote,
+      createdAt: new Date().toISOString(),
+    };
+
+    setState((prev) => {
+      if (!prev) return prev;
+      const nextLogs = [optimistic, ...prev.studyLogs].sort(
+        (a, b) =>
+          b.date.localeCompare(a.date) ||
+          b.createdAt.localeCompare(a.createdAt),
+      );
+      const nextSubjects = prev.studySubjects.map((s) =>
+        s.id === payload.subjectId
+          ? {
+              ...s,
+              totalMinutes: s.totalMinutes + minutes,
+              nextNote: nextNote ? nextNote : s.nextNote,
+            }
+          : s,
+      );
+      const nextState: AppStateResponse = {
+        ...prev,
+        studyLogs: nextLogs,
+        studySubjects: nextSubjects,
+      };
+      writeStateCache(nextState);
+      return nextState;
+    });
+
+    try {
+      const res = await fetch("/api/study/logs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          subjectId: payload.subjectId,
+          date: payload.date,
+          minutes,
+          memo,
+          nextNote,
+        }),
+      });
+      if (!res.ok) throw new Error("POST failed");
+      const data = (await res.json()) as { log?: StudyLogDto };
+      if (data.log) {
+        const saved = data.log;
+        setState((prev) => {
+          if (!prev) return prev;
+          const nextState: AppStateResponse = {
+            ...prev,
+            studyLogs: prev.studyLogs.map((l) => (l.id === tempId ? saved : l)),
+          };
+          writeStateCache(nextState);
+          return nextState;
+        });
+      }
+    } catch {
+      setState((prev) => {
+        if (!prev) return prev;
+        const nextState: AppStateResponse = {
+          ...prev,
+          studyLogs: prev.studyLogs.filter((l) => l.id !== tempId),
+          studySubjects: prevSubjects,
+        };
+        writeStateCache(nextState);
+        return nextState;
+      });
+      showErrorToast("勉強ログの保存に失敗しました");
+    }
+  }
+
+  async function handleDeleteStudyLog(logId: number) {
+    const prevLogs = state?.studyLogs ?? [];
+    const prevSubjects = state?.studySubjects ?? [];
+    const target = prevLogs.find((l) => l.id === logId);
+    if (!target) return;
+
+    setState((prev) => {
+      if (!prev) return prev;
+      const nextState: AppStateResponse = {
+        ...prev,
+        studyLogs: prev.studyLogs.filter((l) => l.id !== logId),
+        studySubjects: prev.studySubjects.map((s) =>
+          s.id === target.subjectId
+            ? { ...s, totalMinutes: Math.max(0, s.totalMinutes - target.minutes) }
+            : s,
+        ),
+      };
+      writeStateCache(nextState);
+      return nextState;
+    });
+
+    if (logId < 0) return;
+    try {
+      const res = await fetch(`/api/study/logs/${logId}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) throw new Error("DELETE failed");
+    } catch {
+      setState((prev) => {
+        if (!prev) return prev;
+        const nextState: AppStateResponse = {
+          ...prev,
+          studyLogs: prevLogs,
+          studySubjects: prevSubjects,
+        };
+        writeStateCache(nextState);
+        return nextState;
+      });
+      showErrorToast("勉強ログの削除に失敗しました");
+    }
+  }
+
   return {
     state,
     dbConfigured,
@@ -1124,5 +1431,10 @@ export function useSprintState() {
     handleToggleTask,
     handleUpdateTask,
     handleDeleteTask,
+    handleAddStudySubject,
+    handleUpdateStudySubject,
+    handleDeleteStudySubject,
+    handleAddStudyLog,
+    handleDeleteStudyLog,
   };
 }

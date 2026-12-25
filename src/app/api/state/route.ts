@@ -1,4 +1,4 @@
-import { asc, desc, eq, inArray } from "drizzle-orm";
+import { asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import {
@@ -6,6 +6,8 @@ import {
   habitLogs,
   habits,
   journals,
+  studyLogs,
+  studySubjects,
   tactics,
   tasks,
   userSettings,
@@ -29,6 +31,8 @@ import type {
   HabitDto,
   HabitLogDto,
   JournalDto,
+  StudyLogDto,
+  StudySubjectDto,
   TacticDto,
   TaskDto,
   UserSettingsDto,
@@ -52,26 +56,76 @@ export async function GET() {
   );
   const habitDates = Array.from(new Set([...calendarWeekDates, yesterday]));
 
-  // Round-trip 1: Parallel fetch of cycle, settings, habits, habitLogs, and tasks
-  const [[cycleRow], [settingsRow], habitRows, habitLogRows, taskRows] =
-    await Promise.all([
-      db
-        .select()
-        .from(cycles)
-        .orderBy(asc(cycles.status), desc(cycles.createdAt))
-        .limit(1),
-      db.select().from(userSettings).orderBy(asc(userSettings.id)).limit(1),
-      db
-        .select()
-        .from(habits)
-        .where(eq(habits.active, true))
-        .orderBy(asc(habits.sortOrder), asc(habits.id)),
-      db
-        .select()
-        .from(habitLogs)
-        .where(inArray(habitLogs.date, habitDates)),
-      db.select().from(tasks).orderBy(asc(tasks.completed), asc(tasks.id)),
-    ]);
+  // Round-trip 1: Parallel fetch of cycle, settings, habits, habitLogs, tasks, and study data
+  const [
+    [cycleRow],
+    [settingsRow],
+    habitRows,
+    habitLogRows,
+    taskRows,
+    studySubjectRows,
+    studyLogRows,
+    studyTotalRows,
+  ] = await Promise.all([
+    db
+      .select()
+      .from(cycles)
+      .orderBy(asc(cycles.status), desc(cycles.createdAt))
+      .limit(1),
+    db.select().from(userSettings).orderBy(asc(userSettings.id)).limit(1),
+    db
+      .select()
+      .from(habits)
+      .where(eq(habits.active, true))
+      .orderBy(asc(habits.sortOrder), asc(habits.id)),
+    db
+      .select()
+      .from(habitLogs)
+      .where(inArray(habitLogs.date, habitDates)),
+    db.select().from(tasks).orderBy(asc(tasks.completed), asc(tasks.id)),
+    db
+      .select()
+      .from(studySubjects)
+      .where(eq(studySubjects.active, true))
+      .orderBy(asc(studySubjects.sortOrder), asc(studySubjects.id)),
+    db
+      .select()
+      .from(studyLogs)
+      .orderBy(desc(studyLogs.date), desc(studyLogs.createdAt))
+      .limit(80),
+    db
+      .select({
+        subjectId: studyLogs.subjectId,
+        totalMinutes: sql<number>`coalesce(sum(${studyLogs.minutes}), 0)::int`,
+      })
+      .from(studyLogs)
+      .groupBy(studyLogs.subjectId),
+  ]);
+
+  const studyTotalsMap = new Map(
+    studyTotalRows.map((r) => [r.subjectId, r.totalMinutes]),
+  );
+
+  const studySubjectDtos: StudySubjectDto[] = studySubjectRows.map((s) => ({
+    id: s.id,
+    title: s.title,
+    weeklyGoalMinutes: s.weeklyGoalMinutes,
+    nextNote: s.nextNote,
+    sortOrder: s.sortOrder,
+    active: s.active,
+    totalMinutes: studyTotalsMap.get(s.id) ?? 0,
+    createdAt: s.createdAt.toISOString(),
+  }));
+
+  const studyLogDtos: StudyLogDto[] = studyLogRows.map((l) => ({
+    id: l.id,
+    subjectId: l.subjectId,
+    date: l.date,
+    minutes: l.minutes,
+    memo: l.memo,
+    nextNote: l.nextNote,
+    createdAt: l.createdAt.toISOString(),
+  }));
 
   const settingsDto: UserSettingsDto = settingsRow
     ? {
@@ -149,6 +203,8 @@ export async function GET() {
       habits: habitDtos,
       habitLogs: habitLogDtos,
       tasks: taskDtos,
+      studySubjects: studySubjectDtos,
+      studyLogs: studyLogDtos,
     };
     return NextResponse.json(empty);
   }
@@ -291,6 +347,8 @@ export async function GET() {
     habits: habitDtos,
     habitLogs: habitLogDtos,
     tasks: taskDtos,
+    studySubjects: studySubjectDtos,
+    studyLogs: studyLogDtos,
   };
 
   return NextResponse.json(response);

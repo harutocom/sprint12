@@ -155,3 +155,29 @@ export const tasks = pgTable("tasks", {
     .notNull()
     .defaultNow(),
 });
+
+export const studySubjects = pgTable("study_subjects", {
+  id: serial("id").primaryKey(),
+  title: text("title").notNull(),
+  weeklyGoalMinutes: integer("weekly_goal_minutes").notNull().default(180),
+  nextNote: text("next_note").notNull().default(""),
+  sortOrder: integer("sort_order").notNull().default(0),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const studyLogs = pgTable("study_logs", {
+  id: serial("id").primaryKey(),
+  subjectId: integer("subject_id")
+    .notNull()
+    .references(() => studySubjects.id, { onDelete: "cascade" }),
+  date: text("date").notNull(), // YYYY-MM-DD (JST)
+  minutes: integer("minutes").notNull(),
+  memo: text("memo").notNull().default(""),
+  nextNote: text("next_note").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});

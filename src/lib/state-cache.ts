@@ -9,7 +9,7 @@ import type {
   TaskPriority,
 } from "@/types/sprint";
 
-export const STATE_CACHE_KEY = "sprint12:state:v5";
+export const STATE_CACHE_KEY = "sprint12:state:v6";
 
 export function readStateCache(): AppStateResponse | null {
   try {

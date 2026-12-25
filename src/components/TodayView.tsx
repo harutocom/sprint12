@@ -16,12 +16,19 @@ import {
   isHabitCompleted,
   isHabitScheduledOnDay,
 } from "@/lib/habits";
+import {
+  computeWeekStudyStats,
+  formatMinutes,
+  formatMinutesCompact,
+} from "@/lib/study";
 import { sortTasks } from "@/lib/state-cache";
 import type {
   CycleDto,
   HabitDto,
   HabitLogDto,
   JournalDto,
+  StudyLogDto,
+  StudySubjectDto,
   TacticDto,
   TaskDto,
   TaskPriority,
@@ -30,7 +37,13 @@ import type {
 } from "@/types/sprint";
 import { YesterdayRecoveryBanner } from "./YesterdayRecoveryBanner";
 
-type CockpitPane = "tactics" | "routine" | "training" | "tasks" | "journal";
+type CockpitPane =
+  | "tactics"
+  | "routine"
+  | "training"
+  | "tasks"
+  | "study"
+  | "journal";
 type RoutineFilter = "morning" | "evening" | "yesterday";
 
 interface TodayViewProps {
@@ -46,6 +59,8 @@ interface TodayViewProps {
   habits: HabitDto[];
   habitLogs: HabitLogDto[];
   tasks: TaskDto[];
+  studySubjects: StudySubjectDto[];
+  studyLogs: StudyLogDto[];
   onToggleTactic: (tactic: TacticDto) => Promise<void>;
   onMoveTacticDay: (tacticId: number, newDay: number) => Promise<void>;
   onMoveTacticsToToday: (tacticIds: number[]) => Promise<void>;
@@ -67,6 +82,7 @@ interface TodayViewProps {
   }) => Promise<void>;
   onOpenHabitsTab: () => void;
   onOpenTasksTab: () => void;
+  onOpenStudyTab: () => void;
 }
 
 export function TodayView({
@@ -82,6 +98,8 @@ export function TodayView({
   habits,
   habitLogs,
   tasks,
+  studySubjects,
+  studyLogs,
   onToggleTactic,
   onMoveTacticDay,
   onMoveTacticsToToday,
@@ -92,6 +110,7 @@ export function TodayView({
   onAddTask,
   onOpenHabitsTab,
   onOpenTasksTab,
+  onOpenStudyTab,
 }: TodayViewProps) {
   const [pane, setPane] = useState<CockpitPane>("tactics");
   const [routineFilter, setRoutineFilter] = useState<RoutineFilter>("morning");
@@ -156,6 +175,22 @@ export function TodayView({
   const cockpitTasks = (
     priorityOrDueTasks.length > 0 ? priorityOrDueTasks : sortedIncompleteTasks
   ).slice(0, 6);
+
+  const studyWeekStats = computeWeekStudyStats(
+    studySubjects,
+    studyLogs,
+    calendarWeekDates,
+  );
+  const studySubjectMap = new Map(studySubjects.map((s) => [s.id, s]));
+  const todayStudyMinutes = studyLogs
+    .filter(
+      (l) =>
+        l.date === today && studySubjects.some((s) => s.id === l.subjectId),
+    )
+    .reduce((sum, l) => sum + l.minutes, 0);
+  const recentStudyLogs = studyLogs
+    .filter((l) => studySubjects.some((s) => s.id === l.subjectId))
+    .slice(0, 3);
 
   const journalHasContent = Boolean(
     todayJournal && todayJournal.content.trim().length > 0,
@@ -255,6 +290,21 @@ export function TodayView({
         priorityOrDueTasks.length > 0 ? "text-rose-600" : "text-slate-900",
     },
     {
+      key: "study",
+      label: "勉強",
+      value: formatMinutesCompact(todayStudyMinutes),
+      sub:
+        studyWeekStats.goalMinutes > 0
+          ? `週${studyWeekStats.rawScore}%`
+          : formatMinutesCompact(studyWeekStats.totalMinutes),
+      tone:
+        studyWeekStats.goalMinutes > 0 && studyWeekStats.rawScore >= 100
+          ? "text-emerald-600"
+          : todayStudyMinutes > 0
+            ? "text-indigo-700"
+            : "text-slate-900",
+    },
+    {
       key: "journal",
       label: "日誌",
       value: journalHasContent ? "済" : "未",
@@ -350,8 +400,8 @@ export function TodayView({
         </div>
       </section>
 
-      {/* 5-Tile Progress Switcher (0ms view switch, zero scroll on mobile) */}
-      <div className="grid grid-cols-5 gap-1 sm:gap-2">
+      {/* 6-Tile Progress Switcher (0ms view switch, zero scroll on mobile) */}
+      <div className="grid grid-cols-3 gap-1 sm:grid-cols-6 sm:gap-2">
         {tiles.map((t) => {
           const active = pane === t.key;
           return (
@@ -359,7 +409,7 @@ export function TodayView({
               key={t.key}
               type="button"
               onClick={() => setPane(t.key)}
-              className={`rounded-xl border px-2 py-2 text-center transition active:scale-95 sm:px-3 sm:py-2.5 ${
+              className={`rounded-xl border px-2 py-1.5 text-center transition active:scale-95 sm:px-3 sm:py-2.5 ${
                 active
                   ? "border-indigo-500 bg-indigo-50/70 ring-2 ring-indigo-500/20"
                   : "border-slate-200 bg-white hover:bg-slate-50"
@@ -752,6 +802,95 @@ export function TodayView({
                 <span>追加</span>
               </button>
             </form>
+          </section>
+        )}
+
+        {pane === "study" && (
+          <section className="flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-slate-900">
+                勉強（今日・今週）
+              </h2>
+              <button
+                type="button"
+                onClick={onOpenStudyTab}
+                className="text-[11px] font-semibold text-indigo-600 hover:underline"
+              >
+                タイマー・記録 →
+              </button>
+            </div>
+
+            <div className="rounded-xl bg-slate-50 px-3 py-2.5">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-xs font-medium text-slate-500">
+                  今日: {formatMinutes(todayStudyMinutes)}
+                </span>
+                <span className="text-sm font-bold tabular-nums text-indigo-700">
+                  週 {formatMinutes(studyWeekStats.totalMinutes)}
+                  {studyWeekStats.goalMinutes > 0 && (
+                    <span className="ml-1 text-[11px] font-medium text-slate-500">
+                      / {formatMinutes(studyWeekStats.goalMinutes)}
+                    </span>
+                  )}
+                </span>
+              </div>
+              {studyWeekStats.goalMinutes > 0 && (
+                <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      studyWeekStats.rawScore >= 100
+                        ? "bg-emerald-500"
+                        : "bg-indigo-600"
+                    }`}
+                    style={{ width: `${studyWeekStats.score}%` }}
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="mt-3 flex-1">
+              {recentStudyLogs.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-5 text-center text-xs text-slate-500">
+                  まだ勉強ログがありません。
+                </div>
+              ) : (
+                <ul className="space-y-1.5">
+                  {recentStudyLogs.map((log) => (
+                    <li
+                      key={log.id}
+                      className="rounded-xl border border-slate-100 bg-slate-50/60 px-3 py-2"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <span className="shrink-0 font-medium text-slate-400 tabular-nums">
+                            {formatShortDate(log.date).split(" ")[0]}
+                          </span>
+                          <span className="truncate rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700">
+                            {studySubjectMap.get(log.subjectId)?.title ?? "科目"}
+                          </span>
+                        </div>
+                        <span className="shrink-0 font-bold tabular-nums text-slate-900">
+                          {formatMinutes(log.minutes)}
+                        </span>
+                      </div>
+                      {log.memo && (
+                        <p className="mt-0.5 truncate text-[11px] text-slate-600">
+                          {log.memo}
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={onOpenStudyTab}
+              className="mt-3 inline-flex min-h-10 w-full items-center justify-center rounded-xl bg-slate-900 px-4 text-xs font-bold text-white transition hover:bg-slate-800 active:scale-[0.98]"
+            >
+              勉強タブでタイマー・記録を開く →
+            </button>
           </section>
         )}
 

@@ -113,6 +113,27 @@ export interface TaskDto {
   createdAt: string;
 }
 
+export interface StudySubjectDto {
+  id: number;
+  title: string;
+  weeklyGoalMinutes: number;
+  nextNote: string;
+  sortOrder: number;
+  active: boolean;
+  totalMinutes: number;
+  createdAt: string;
+}
+
+export interface StudyLogDto {
+  id: number;
+  subjectId: number;
+  date: string; // YYYY-MM-DD (JST)
+  minutes: number;
+  memo: string;
+  nextNote: string;
+  createdAt: string;
+}
+
 export interface AppStateResponse {
   configured: boolean;
   today: string; // YYYY-MM-DD (JST)
@@ -132,4 +153,6 @@ export interface AppStateResponse {
   habits: HabitDto[];
   habitLogs: HabitLogDto[]; // Current Mon..Sun + yesterday
   tasks: TaskDto[];
+  studySubjects: StudySubjectDto[];
+  studyLogs: StudyLogDto[];
 }
