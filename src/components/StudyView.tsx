@@ -1051,7 +1051,7 @@ export function StudyView({
             まだ科目がありません
           </p>
         ) : (
-          <ul className="mb-4 space-y-2">
+          <ul className={`space-y-2 ${managingSubjects ? "mb-4" : ""}`}>
             {subjects.map((s) => {
               const weekMins = weekStats.bySubject.get(s.id) ?? 0;
               const pct =
@@ -1229,38 +1229,40 @@ export function StudyView({
           </ul>
         )}
 
-        <form onSubmit={handleCreateSubject} className="flex flex-wrap gap-2">
-          <input
-            type="text"
-            value={newSubjectTitle}
-            onChange={(e) => setNewSubjectTitle(e.target.value)}
-            placeholder="新しい科目（例: 英語・SQL）"
-            className="min-h-10 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-indigo-500"
-          />
-          <div className="flex items-center gap-1">
-            <span className="text-[11px] font-semibold text-slate-500">
-              週目標
-            </span>
+        {(managingSubjects || subjects.length === 0) && (
+          <form onSubmit={handleCreateSubject} className="flex flex-wrap gap-2">
             <input
-              type="number"
-              min={0}
-              max={10080}
-              step={30}
-              value={newSubjectGoal}
-              onChange={(e) => setNewSubjectGoal(e.target.value)}
-              className="min-h-10 w-20 rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-semibold tabular-nums text-slate-900 outline-none focus:border-indigo-500"
+              type="text"
+              value={newSubjectTitle}
+              onChange={(e) => setNewSubjectTitle(e.target.value)}
+              placeholder="新しい科目（例: 英語・SQL）"
+              className="min-h-10 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-indigo-500"
             />
-            <span className="text-[11px] text-slate-500">分</span>
-          </div>
-          <button
-            type="submit"
-            disabled={addingSubject || !newSubjectTitle.trim()}
-            className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-40"
-          >
-            <Plus className="h-4 w-4" />
-            <span>追加</span>
-          </button>
-        </form>
+            <div className="flex items-center gap-1">
+              <span className="text-[11px] font-semibold text-slate-500">
+                週目標
+              </span>
+              <input
+                type="number"
+                min={0}
+                max={10080}
+                step={30}
+                value={newSubjectGoal}
+                onChange={(e) => setNewSubjectGoal(e.target.value)}
+                className="min-h-10 w-20 rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-semibold tabular-nums text-slate-900 outline-none focus:border-indigo-500"
+              />
+              <span className="text-[11px] text-slate-500">分</span>
+            </div>
+            <button
+              type="submit"
+              disabled={addingSubject || !newSubjectTitle.trim()}
+              className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-40"
+            >
+              <Plus className="h-4 w-4" />
+              <span>追加</span>
+            </button>
+          </form>
+        )}
       </section>
 
       {/* Recent Logs Card */}
