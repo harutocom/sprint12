@@ -96,6 +96,23 @@ export interface HabitHistoryResponse {
   totals: HabitTotalCount[];
 }
 
+export type TaskPriority = "high" | "medium" | "low";
+export type TaskRepeatRule = "none" | "daily" | "weekly" | "monthly";
+
+export interface TaskDto {
+  id: number;
+  title: string;
+  priority: TaskPriority;
+  dueDate: string | null; // YYYY-MM-DD
+  dueHour: number | null; // 0..23
+  repeatRule: TaskRepeatRule;
+  remindOffsetHours: number | null; // null=off, 0/1/3/24
+  remindedAt: string | null;
+  completed: boolean;
+  completedAt: string | null;
+  createdAt: string;
+}
+
 export interface AppStateResponse {
   configured: boolean;
   today: string; // YYYY-MM-DD (JST)
@@ -114,4 +131,5 @@ export interface AppStateResponse {
   settings: UserSettingsDto;
   habits: HabitDto[];
   habitLogs: HabitLogDto[]; // Current Mon..Sun + yesterday
+  tasks: TaskDto[];
 }

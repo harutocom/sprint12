@@ -1,7 +1,7 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import { cycles, pushSubscriptions, tactics, weeks } from "@/db/schema";
+import { cycles, pushSubscriptions, tactics, tasks, weeks } from "@/db/schema";
 import { ensureDbConfigured } from "@/lib/api-helpers";
 import {
   computeScore,
@@ -9,6 +9,7 @@ import {
   getDayOfWeek,
   getJstHour,
   getJstToday,
+  shiftJstDateHour,
 } from "@/lib/dates";
 import { isPushConfigured, sendPushPayload } from "@/lib/push";
 
@@ -171,7 +172,27 @@ export async function GET(request: Request) {
       ? allSubs.filter((s) => s.wamEnabled && s.wamHour === currentHour)
       : [];
 
-  const [morningRes, eveningRes, wamRes] = await Promise.all([
+  // Check task advance reminders matching current (today, currentHour)
+  const candidateTasks = await db
+    .select()
+    .from(tasks)
+    .where(
+      and(
+        eq(tasks.completed, false),
+        isNotNull(tasks.dueDate),
+        isNotNull(tasks.remindOffsetHours),
+        isNull(tasks.remindedAt),
+      ),
+    );
+
+  const dueTaskReminders = candidateTasks.filter((t) => {
+    if (!t.dueDate || t.remindOffsetHours === null) return false;
+    const baseHour = t.dueHour ?? 9;
+    const target = shiftJstDateHour(t.dueDate, baseHour, -t.remindOffsetHours);
+    return target.date === today && target.hour === currentHour;
+  });
+
+  const [morningRes, eveningRes, wamRes, taskReminderRes] = await Promise.all([
     morningTargets.length > 0
       ? sendPushPayload(morningTargets, buildMessage("morning", info))
       : Promise.resolve({ sent: 0, removed: 0, failed: 0 }),
@@ -181,6 +202,27 @@ export async function GET(request: Request) {
     wamTargets.length > 0
       ? sendPushPayload(wamTargets, buildMessage("wam", info))
       : Promise.resolve({ sent: 0, removed: 0, failed: 0 }),
+    (async () => {
+      if (dueTaskReminders.length === 0) return { count: 0, sent: 0 };
+      let totalSent = 0;
+      for (const t of dueTaskReminders) {
+        const offsetLabel =
+          t.remindOffsetHours === 0
+            ? "予定時刻になりました"
+            : `あと ${t.remindOffsetHours} 時間`;
+        const res = await sendPushPayload(allSubs, {
+          title: `タスク通知：${t.title}`,
+          body: `${offsetLabel}（${t.dueDate}${t.dueHour !== null ? ` ${String(t.dueHour).padStart(2, "0")}:00` : ""}）`,
+          url: "/",
+        });
+        totalSent += res.sent;
+        await db
+          .update(tasks)
+          .set({ remindedAt: new Date() })
+          .where(eq(tasks.id, t.id));
+      }
+      return { count: dueTaskReminders.length, sent: totalSent };
+    })(),
   ]);
 
   return NextResponse.json({
@@ -191,5 +233,6 @@ export async function GET(request: Request) {
     morning: morningRes,
     evening: eveningRes,
     wam: wamRes,
+    taskReminders: taskReminderRes,
   });
 }

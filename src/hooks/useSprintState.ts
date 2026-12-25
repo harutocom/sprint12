@@ -8,6 +8,7 @@ import {
   restoreJournalLocally,
   sortHabits,
   sortTactics,
+  sortTasks,
   toggleHabitLogLocally,
   writeStateCache,
 } from "@/lib/state-cache";
@@ -18,6 +19,9 @@ import type {
   HabitLogDto,
   JournalDto,
   TacticDto,
+  TaskDto,
+  TaskPriority,
+  TaskRepeatRule,
   UserSettingsDto,
 } from "@/types/sprint";
 
@@ -872,6 +876,222 @@ export function useSprintState() {
     }
   }
 
+  async function handleAddTask(payload: {
+    title: string;
+    priority: TaskPriority;
+    dueDate: string | null;
+    dueHour: number | null;
+    repeatRule: TaskRepeatRule;
+    remindOffsetHours: number | null;
+  }) {
+    const trimmed = payload.title.trim();
+    if (!trimmed) return;
+    const tempId = tempIdRef.current--;
+    const tempTask: TaskDto = {
+      id: tempId,
+      title: trimmed,
+      priority: payload.priority,
+      dueDate: payload.dueDate,
+      dueHour: payload.dueHour,
+      repeatRule: payload.repeatRule,
+      remindOffsetHours: payload.remindOffsetHours,
+      remindedAt: null,
+      completed: false,
+      completedAt: null,
+      createdAt: new Date().toISOString(),
+    };
+
+    setState((prev) => {
+      if (!prev) return prev;
+      const nextState: AppStateResponse = {
+        ...prev,
+        tasks: sortTasks([...prev.tasks, tempTask]),
+      };
+      writeStateCache(nextState);
+      return nextState;
+    });
+
+    try {
+      const res = await fetch("/api/tasks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...payload, title: trimmed }),
+      });
+      if (!res.ok) throw new Error("POST failed");
+      const data = (await res.json()) as { task?: TaskDto };
+      if (data.task) {
+        const created = data.task;
+        setState((prev) => {
+          if (!prev) return prev;
+          const nextState: AppStateResponse = {
+            ...prev,
+            tasks: sortTasks([
+              ...prev.tasks.filter((t) => t.id !== tempId),
+              created,
+            ]),
+          };
+          writeStateCache(nextState);
+          return nextState;
+        });
+      }
+    } catch {
+      setState((prev) => {
+        if (!prev) return prev;
+        const nextState: AppStateResponse = {
+          ...prev,
+          tasks: prev.tasks.filter((t) => t.id !== tempId),
+        };
+        writeStateCache(nextState);
+        return nextState;
+      });
+      showErrorToast("タスクの追加に失敗しました");
+    }
+  }
+
+  async function handleToggleTask(task: TaskDto) {
+    const nextCompleted = !task.completed;
+    const prevTask = task;
+
+    setState((prev) => {
+      if (!prev) return prev;
+      const nextState: AppStateResponse = {
+        ...prev,
+        tasks: sortTasks(
+          prev.tasks.map((t) =>
+            t.id === task.id
+              ? {
+                  ...t,
+                  completed: nextCompleted,
+                  completedAt: nextCompleted ? new Date().toISOString() : null,
+                }
+              : t,
+          ),
+        ),
+      };
+      writeStateCache(nextState);
+      return nextState;
+    });
+
+    try {
+      const res = await fetch(`/api/tasks/${task.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ completed: nextCompleted }),
+      });
+      if (!res.ok) throw new Error("PATCH failed");
+      const data = (await res.json()) as {
+        task?: TaskDto;
+        nextTask?: TaskDto | null;
+      };
+      if (data.task || data.nextTask) {
+        setState((prev) => {
+          if (!prev) return prev;
+          let list = prev.tasks.map((t) =>
+            t.id === task.id && data.task ? data.task : t,
+          );
+          if (data.nextTask) {
+            list = [...list, data.nextTask];
+          }
+          const nextState: AppStateResponse = {
+            ...prev,
+            tasks: sortTasks(list),
+          };
+          writeStateCache(nextState);
+          return nextState;
+        });
+      }
+    } catch {
+      setState((prev) => {
+        if (!prev) return prev;
+        const nextState: AppStateResponse = {
+          ...prev,
+          tasks: sortTasks(
+            prev.tasks.map((t) => (t.id === task.id ? prevTask : t)),
+          ),
+        };
+        writeStateCache(nextState);
+        return nextState;
+      });
+      showErrorToast("タスクの更新に失敗しました");
+    }
+  }
+
+  async function handleUpdateTask(
+    taskId: number,
+    payload: Partial<{
+      title: string;
+      priority: TaskPriority;
+      dueDate: string | null;
+      dueHour: number | null;
+      repeatRule: TaskRepeatRule;
+      remindOffsetHours: number | null;
+    }>,
+  ) {
+    const prevTask = state?.tasks.find((t) => t.id === taskId);
+    if (!prevTask) return;
+
+    setState((prev) => {
+      if (!prev) return prev;
+      const nextState: AppStateResponse = {
+        ...prev,
+        tasks: sortTasks(
+          prev.tasks.map((t) => (t.id === taskId ? { ...t, ...payload } : t)),
+        ),
+      };
+      writeStateCache(nextState);
+      return nextState;
+    });
+
+    try {
+      const res = await fetch(`/api/tasks/${taskId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error("PATCH failed");
+    } catch {
+      setState((prev) => {
+        if (!prev) return prev;
+        const nextState: AppStateResponse = {
+          ...prev,
+          tasks: sortTasks(
+            prev.tasks.map((t) => (t.id === taskId ? prevTask : t)),
+          ),
+        };
+        writeStateCache(nextState);
+        return nextState;
+      });
+      showErrorToast("タスクの更新に失敗しました");
+    }
+  }
+
+  async function handleDeleteTask(taskId: number) {
+    const prevTasks = state?.tasks ?? [];
+    setState((prev) => {
+      if (!prev) return prev;
+      const nextState: AppStateResponse = {
+        ...prev,
+        tasks: prev.tasks.filter((t) => t.id !== taskId),
+      };
+      writeStateCache(nextState);
+      return nextState;
+    });
+
+    if (taskId < 0) return;
+    try {
+      const res = await fetch(`/api/tasks/${taskId}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("DELETE failed");
+    } catch {
+      setState((prev) => {
+        if (!prev) return prev;
+        const nextState: AppStateResponse = { ...prev, tasks: prevTasks };
+        writeStateCache(nextState);
+        return nextState;
+      });
+      showErrorToast("タスクの削除に失敗しました");
+    }
+  }
+
   return {
     state,
     dbConfigured,
@@ -900,5 +1120,9 @@ export function useSprintState() {
     handleUpdateHabit,
     handleDeleteHabit,
     handleReorderHabits,
+    handleAddTask,
+    handleToggleTask,
+    handleUpdateTask,
+    handleDeleteTask,
   };
 }

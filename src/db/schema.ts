@@ -133,3 +133,25 @@ export const habitLogs = pgTable(
     uniqueIndex("habit_logs_habit_date_idx").on(table.habitId, table.date),
   ],
 );
+
+export const tasks = pgTable("tasks", {
+  id: serial("id").primaryKey(),
+  title: text("title").notNull(),
+  priority: text("priority", { enum: ["high", "medium", "low"] })
+    .notNull()
+    .default("medium"),
+  dueDate: text("due_date"), // YYYY-MM-DD (nullable)
+  dueHour: integer("due_hour"), // 0..23 JST (nullable)
+  repeatRule: text("repeat_rule", {
+    enum: ["none", "daily", "weekly", "monthly"],
+  })
+    .notNull()
+    .default("none"),
+  remindOffsetHours: integer("remind_offset_hours"), // null=off, 0/1/3/24
+  remindedAt: timestamp("reminded_at", { withTimezone: true }),
+  completed: boolean("completed").notNull().default(false),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});

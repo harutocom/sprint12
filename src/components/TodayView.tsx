@@ -16,17 +16,21 @@ import {
   isHabitCompleted,
   isHabitScheduledOnDay,
 } from "@/lib/habits";
+import { sortTasks } from "@/lib/state-cache";
 import type {
   CycleDto,
   HabitDto,
   HabitLogDto,
   JournalDto,
   TacticDto,
+  TaskDto,
+  TaskPriority,
+  TaskRepeatRule,
   WeekSummaryDto,
 } from "@/types/sprint";
 import { YesterdayRecoveryBanner } from "./YesterdayRecoveryBanner";
 
-type CockpitPane = "tactics" | "routine" | "training" | "journal";
+type CockpitPane = "tactics" | "routine" | "training" | "tasks" | "journal";
 type RoutineFilter = "morning" | "evening" | "yesterday";
 
 interface TodayViewProps {
@@ -41,6 +45,7 @@ interface TodayViewProps {
   yesterdayJournal: JournalDto | null;
   habits: HabitDto[];
   habitLogs: HabitLogDto[];
+  tasks: TaskDto[];
   onToggleTactic: (tactic: TacticDto) => Promise<void>;
   onMoveTacticDay: (tacticId: number, newDay: number) => Promise<void>;
   onMoveTacticsToToday: (tacticIds: number[]) => Promise<void>;
@@ -51,7 +56,17 @@ interface TodayViewProps {
     date: string,
     nextCompleted: boolean,
   ) => Promise<void>;
+  onToggleTask: (task: TaskDto) => Promise<void>;
+  onAddTask: (payload: {
+    title: string;
+    priority: TaskPriority;
+    dueDate: string | null;
+    dueHour: number | null;
+    repeatRule: TaskRepeatRule;
+    remindOffsetHours: number | null;
+  }) => Promise<void>;
   onOpenHabitsTab: () => void;
+  onOpenTasksTab: () => void;
 }
 
 export function TodayView({
@@ -66,13 +81,17 @@ export function TodayView({
   yesterdayJournal,
   habits,
   habitLogs,
+  tasks,
   onToggleTactic,
   onMoveTacticDay,
   onMoveTacticsToToday,
   onAddTactic,
   onSaveJournal,
   onToggleHabitLog,
+  onToggleTask,
+  onAddTask,
   onOpenHabitsTab,
+  onOpenTasksTab,
 }: TodayViewProps) {
   const [pane, setPane] = useState<CockpitPane>("tactics");
   const [routineFilter, setRoutineFilter] = useState<RoutineFilter>("morning");
@@ -83,6 +102,8 @@ export function TodayView({
   const [newTitle, setNewTitle] = useState("");
   const [adding, setAdding] = useState(false);
   const [movingId, setMovingId] = useState<number | null>(null);
+  const [newTaskTitle, setNewTaskTitle] = useState("");
+  const [addingTask, setAddingTask] = useState(false);
 
   const [journalText, setJournalText] = useState(todayJournal?.content ?? "");
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">(
@@ -128,9 +149,37 @@ export function TodayView({
   const eveningRoutines = habits.filter((h) => h.kind === "evening");
   const allRoutines = [...morningRoutines, ...eveningRoutines];
 
+  const sortedIncompleteTasks = sortTasks(tasks).filter((t) => !t.completed);
+  const priorityOrDueTasks = sortedIncompleteTasks.filter(
+    (t) => t.priority === "high" || (t.dueDate && t.dueDate <= today),
+  );
+  const cockpitTasks = (
+    priorityOrDueTasks.length > 0 ? priorityOrDueTasks : sortedIncompleteTasks
+  ).slice(0, 6);
+
   const journalHasContent = Boolean(
     todayJournal && todayJournal.content.trim().length > 0,
   );
+
+  async function handleQuickAddTask(e: React.FormEvent) {
+    e.preventDefault();
+    const trimmed = newTaskTitle.trim();
+    if (!trimmed) return;
+    setAddingTask(true);
+    try {
+      await onAddTask({
+        title: trimmed,
+        priority: "high",
+        dueDate: today,
+        dueHour: null,
+        repeatRule: "none",
+        remindOffsetHours: null,
+      });
+      setNewTaskTitle("");
+    } finally {
+      setAddingTask(false);
+    }
+  }
 
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
@@ -196,6 +245,14 @@ export function TodayView({
         todayTrainingDone === todayScheduledTrainings.length
           ? "text-emerald-600"
           : "text-slate-900",
+    },
+    {
+      key: "tasks",
+      label: "タスク",
+      value: String(sortedIncompleteTasks.length),
+      sub: `優先${priorityOrDueTasks.length}`,
+      tone:
+        priorityOrDueTasks.length > 0 ? "text-rose-600" : "text-slate-900",
     },
     {
       key: "journal",
@@ -293,8 +350,8 @@ export function TodayView({
         </div>
       </section>
 
-      {/* 4-Tile Progress Switcher (0ms view switch, zero scroll on mobile) */}
-      <div className="grid grid-cols-4 gap-1.5 sm:gap-2.5">
+      {/* 5-Tile Progress Switcher (0ms view switch, zero scroll on mobile) */}
+      <div className="grid grid-cols-5 gap-1 sm:gap-2">
         {tiles.map((t) => {
           const active = pane === t.key;
           return (
@@ -622,6 +679,79 @@ export function TodayView({
                 })}
               </ul>
             )}
+          </section>
+        )}
+
+        {pane === "tasks" && (
+          <section className="flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-slate-900">
+                優先・今日までのタスク
+              </h2>
+              <button
+                type="button"
+                onClick={onOpenTasksTab}
+                className="text-[11px] font-semibold text-indigo-600 hover:underline"
+              >
+                全件・詳細 →
+              </button>
+            </div>
+
+            {cockpitTasks.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-6 text-center text-xs text-slate-500">
+                未完了の優先タスクはありません。
+              </div>
+            ) : (
+              <ul className="max-h-[42dvh] space-y-1.5 overflow-y-auto pr-0.5 lg:max-h-none">
+                {cockpitTasks.map((task) => (
+                  <li key={task.id}>
+                    <button
+                      type="button"
+                      onClick={() => void onToggleTask(task)}
+                      className="flex min-h-10 w-full items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2 text-left transition hover:bg-slate-50 active:scale-[0.98]"
+                    >
+                      <Circle className="h-5 w-5 shrink-0 text-slate-400" />
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-900">
+                        {task.title}
+                      </span>
+                      <span
+                        className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                          task.priority === "high"
+                            ? "bg-rose-50 text-rose-700"
+                            : task.priority === "medium"
+                              ? "bg-amber-50 text-amber-700"
+                              : "bg-slate-100 text-slate-500"
+                        }`}
+                      >
+                        {task.priority === "high"
+                          ? "高"
+                          : task.priority === "medium"
+                            ? "中"
+                            : "低"}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <form onSubmit={handleQuickAddTask} className="mt-3 flex gap-2">
+              <input
+                type="text"
+                value={newTaskTitle}
+                onChange={(e) => setNewTaskTitle(e.target.value)}
+                placeholder="高優先タスクを追加..."
+                className="min-h-10 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+              />
+              <button
+                type="submit"
+                disabled={addingTask || !newTaskTitle.trim()}
+                className="inline-flex min-h-10 items-center gap-1 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-40"
+              >
+                <Plus className="h-4 w-4" />
+                <span>追加</span>
+              </button>
+            </form>
           </section>
         )}
 

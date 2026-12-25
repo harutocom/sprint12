@@ -7,6 +7,7 @@ import {
   habits,
   journals,
   tactics,
+  tasks,
   userSettings,
   weeks,
 } from "@/db/schema";
@@ -29,6 +30,7 @@ import type {
   HabitLogDto,
   JournalDto,
   TacticDto,
+  TaskDto,
   UserSettingsDto,
   WeekSummaryDto,
 } from "@/types/sprint";
@@ -44,15 +46,14 @@ export async function GET() {
   const todayDayOfWeek = getDayOfWeek(today);
   const yesterday = addDays(today, -1);
 
-  // Current calendar Mon..Sun + yesterday (for routine/training checks & yesterday recovery)
   const currentMonday = getMondayOfWeek(today);
   const calendarWeekDates = Array.from({ length: 7 }, (_, i) =>
     addDays(currentMonday, i),
   );
   const habitDates = Array.from(new Set([...calendarWeekDates, yesterday]));
 
-  // Round-trip 1: Fetch active cycle (or latest), user settings, active habits, and current-week habit logs in parallel
-  const [[cycleRow], [settingsRow], habitRows, habitLogRows] =
+  // Round-trip 1: Parallel fetch of cycle, settings, habits, habitLogs, and tasks
+  const [[cycleRow], [settingsRow], habitRows, habitLogRows, taskRows] =
     await Promise.all([
       db
         .select()
@@ -69,6 +70,7 @@ export async function GET() {
         .select()
         .from(habitLogs)
         .where(inArray(habitLogs.date, habitDates)),
+      db.select().from(tasks).orderBy(asc(tasks.completed), asc(tasks.id)),
     ]);
 
   const settingsDto: UserSettingsDto = settingsRow
@@ -101,6 +103,32 @@ export async function GET() {
     updatedAt: l.updatedAt.toISOString(),
   }));
 
+  // Keep all incomplete tasks + latest 40 completed tasks
+  const incompleteTasks = taskRows.filter((t) => !t.completed);
+  const completedTasks = taskRows
+    .filter((t) => t.completed)
+    .sort(
+      (a, b) =>
+        (b.completedAt?.getTime() ?? 0) - (a.completedAt?.getTime() ?? 0),
+    )
+    .slice(0, 40);
+
+  const taskDtos: TaskDto[] = [...incompleteTasks, ...completedTasks].map(
+    (t) => ({
+      id: t.id,
+      title: t.title,
+      priority: t.priority,
+      dueDate: t.dueDate,
+      dueHour: t.dueHour,
+      repeatRule: t.repeatRule,
+      remindOffsetHours: t.remindOffsetHours,
+      remindedAt: t.remindedAt ? t.remindedAt.toISOString() : null,
+      completed: t.completed,
+      completedAt: t.completedAt ? t.completedAt.toISOString() : null,
+      createdAt: t.createdAt.toISOString(),
+    }),
+  );
+
   if (!cycleRow) {
     const empty: AppStateResponse = {
       configured: true,
@@ -120,6 +148,7 @@ export async function GET() {
       settings: settingsDto,
       habits: habitDtos,
       habitLogs: habitLogDtos,
+      tasks: taskDtos,
     };
     return NextResponse.json(empty);
   }
@@ -261,6 +290,7 @@ export async function GET() {
     settings: settingsDto,
     habits: habitDtos,
     habitLogs: habitLogDtos,
+    tasks: taskDtos,
   };
 
   return NextResponse.json(response);

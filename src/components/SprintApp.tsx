@@ -19,6 +19,7 @@ import { LifeCountdown } from "./LifeCountdown";
 import { LifeSettingsModal } from "./LifeSettingsModal";
 import { LoadingSkeleton } from "./LoadingSkeleton";
 import { NotificationModal } from "./NotificationModal";
+import { TasksView } from "./TasksView";
 import { TwelveWeekHub } from "./TwelveWeekHub";
 import { TodayView } from "./TodayView";
 
@@ -70,6 +71,10 @@ export function SprintApp() {
     handleUpdateHabit,
     handleDeleteHabit,
     handleReorderHabits,
+    handleAddTask,
+    handleToggleTask,
+    handleUpdateTask,
+    handleDeleteTask,
   } = useSprintState();
 
   if (loading) {
@@ -253,13 +258,17 @@ export function SprintApp() {
               yesterdayJournal={state.yesterdayJournal}
               habits={state.habits}
               habitLogs={state.habitLogs}
+              tasks={state.tasks}
               onToggleTactic={handleToggleTactic}
               onMoveTacticDay={handleMoveTacticDay}
               onMoveTacticsToToday={handleMoveTacticsToToday}
               onAddTactic={handleAddTactic}
               onSaveJournal={handleSaveJournal}
               onToggleHabitLog={handleToggleHabitLog}
+              onToggleTask={handleToggleTask}
+              onAddTask={handleAddTask}
               onOpenHabitsTab={() => setTab("habits")}
+              onOpenTasksTab={() => setTab("tasks")}
             />
           )}
 
@@ -292,15 +301,14 @@ export function SprintApp() {
           )}
 
           {tab === "tasks" && (
-            <section className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center shadow-sm">
-              <ListTodo className="mx-auto h-8 w-8 text-slate-400" />
-              <h1 className="mt-3 text-base font-bold text-slate-900">
-                雑多タスク管理（Phase 2 で追加予定）
-              </h1>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
-                フォルダ分けなし・優先順位絞り込み・日時＆繰り返し・1時間単位の事前リマインド通知をここに追加します。
-              </p>
-            </section>
+            <TasksView
+              tasks={state.tasks}
+              today={state.today}
+              onAddTask={handleAddTask}
+              onToggleTask={handleToggleTask}
+              onUpdateTask={handleUpdateTask}
+              onDeleteTask={handleDeleteTask}
+            />
           )}
 
           {tab === "study" && (

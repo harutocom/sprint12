@@ -5,9 +5,11 @@ import type {
   HabitLogDto,
   JournalDto,
   TacticDto,
+  TaskDto,
+  TaskPriority,
 } from "@/types/sprint";
 
-export const STATE_CACHE_KEY = "sprint12:state:v4";
+export const STATE_CACHE_KEY = "sprint12:state:v5";
 
 export function readStateCache(): AppStateResponse | null {
   try {
@@ -141,6 +143,28 @@ export function restoreJournalLocally(
   };
   writeStateCache(nextState);
   return nextState;
+}
+
+const PRIORITY_RANK: Record<TaskPriority, number> = {
+  high: 0,
+  medium: 1,
+  low: 2,
+};
+
+export function sortTasks(list: TaskDto[]): TaskDto[] {
+  return [...list].sort((a, b) => {
+    if (a.completed !== b.completed) return a.completed ? 1 : -1;
+    if (a.priority !== b.priority) {
+      return PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+    }
+    const aDue = a.dueDate ?? "9999-99-99";
+    const bDue = b.dueDate ?? "9999-99-99";
+    if (aDue !== bDue) return aDue.localeCompare(bDue);
+    const aHour = a.dueHour ?? 99;
+    const bHour = b.dueHour ?? 99;
+    if (aHour !== bHour) return aHour - bHour;
+    return a.id - b.id;
+  });
 }
 
 export function sortHabits(list: HabitDto[]): HabitDto[] {
