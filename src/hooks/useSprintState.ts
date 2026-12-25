@@ -150,6 +150,7 @@ export function useSprintState() {
   }, []);
 
   async function handleToggleTactic(tactic: TacticDto) {
+    if (tactic.id < 0) return;
     const prevCompleted = tactic.completed;
     const nextCompleted = !prevCompleted;
 
@@ -181,6 +182,7 @@ export function useSprintState() {
   }
 
   async function handleMoveTacticDay(tacticId: number, newDay: number) {
+    if (tacticId < 0) return;
     const prevDay = state?.activeWeekTactics.find(
       (t) => t.id === tacticId,
     )?.dayOfWeek;
@@ -794,6 +796,7 @@ export function useSprintState() {
       return nextState;
     });
 
+    if (habitId < 0) return;
     try {
       const res = await fetch(`/api/habits/${habitId}`, {
         method: "PATCH",
@@ -860,6 +863,7 @@ export function useSprintState() {
       return nextState;
     });
 
+    if (orderedIds.some((id) => id < 0)) return;
     try {
       const res = await fetch("/api/habits/reorder", {
         method: "POST",
@@ -951,6 +955,7 @@ export function useSprintState() {
   }
 
   async function handleToggleTask(task: TaskDto) {
+    if (task.id < 0) return;
     const nextCompleted = !task.completed;
     const prevTask = task;
 
@@ -1044,6 +1049,7 @@ export function useSprintState() {
       return nextState;
     });
 
+    if (taskId < 0) return;
     try {
       const res = await fetch(`/api/tasks/${taskId}`, {
         method: "PATCH",
@@ -1107,7 +1113,7 @@ export function useSprintState() {
     );
     const nextNote = payload.nextNote?.trim() ?? "";
 
-    const tempId = -Math.floor(Date.now() % 1_000_000_000);
+    const tempId = tempIdRef.current--;
     const maxOrder = (state?.studySubjects ?? []).reduce(
       (m, s) => Math.max(m, s.sortOrder),
       -1,
@@ -1280,7 +1286,7 @@ export function useSprintState() {
     const nextNote = payload.nextNote.trim();
 
     const prevSubjects = state?.studySubjects ?? [];
-    const tempId = -Math.floor(Date.now() % 1_000_000_000);
+    const tempId = tempIdRef.current--;
     const optimistic: StudyLogDto = {
       id: tempId,
       subjectId: payload.subjectId,

@@ -31,7 +31,6 @@ export function WeekView({
 }: WeekViewProps) {
   const [title, setTitle] = useState("");
   const [selectedDays, setSelectedDays] = useState<number[]>([todayDayOfWeek]);
-  const [adding, setAdding] = useState(false);
   const [mobileDayFilter, setMobileDayFilter] = useState<number | "all">("all");
 
   const weekDates = getWeekDates(cycle.startDate, activeWeek.weekNumber);
@@ -42,17 +41,13 @@ export function WeekView({
     );
   }
 
-  async function handleSubmit(e: React.FormEvent) {
+  function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const trimmed = title.trim();
     if (!trimmed || selectedDays.length === 0) return;
-    setAdding(true);
-    try {
-      await onAddTactic(trimmed, selectedDays);
-      setTitle("");
-    } finally {
-      setAdding(false);
-    }
+    const days = selectedDays;
+    setTitle("");
+    void onAddTactic(trimmed, days);
   }
 
   const visibleDays =
@@ -106,7 +101,7 @@ export function WeekView({
             />
             <button
               type="submit"
-              disabled={adding || !title.trim() || selectedDays.length === 0}
+              disabled={!title.trim() || selectedDays.length === 0}
               className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-5 text-sm font-semibold text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-40"
             >
               <Plus className="h-4 w-4" />

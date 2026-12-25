@@ -82,7 +82,6 @@ export function RoadmapView({
   const [goalTitle, setGoalTitle] = useState(cycle.goalTitle);
   const [goalLagTarget, setGoalLagTarget] = useState(cycle.goalLagTarget);
   const [goalLagCurrent, setGoalLagCurrent] = useState(cycle.goalLagCurrent);
-  const [savingGoal, setSavingGoal] = useState(false);
   const [goalSaved, setGoalSaved] = useState(false);
 
   const [monthDrafts, setMonthDrafts] = useState<Record<MonthKey, string>>({
@@ -129,21 +128,15 @@ export function RoadmapView({
     setMilestones(map);
   }, [weeks]);
 
-  async function handleSaveGoal(e: React.FormEvent) {
+  function handleSaveGoal(e: React.FormEvent) {
     e.preventDefault();
     if (!goalTitle.trim()) return;
-    setSavingGoal(true);
-    setGoalSaved(false);
-    try {
-      await onUpdateCycle(cycle.id, {
-        goalTitle,
-        goalLagTarget,
-        goalLagCurrent,
-      });
-      setGoalSaved(true);
-    } finally {
-      setSavingGoal(false);
-    }
+    setGoalSaved(true);
+    void onUpdateCycle(cycle.id, {
+      goalTitle,
+      goalLagTarget,
+      goalLagCurrent,
+    });
   }
 
   async function handleMonthBlur(field: MonthKey) {
@@ -283,11 +276,11 @@ export function RoadmapView({
             )}
             <button
               type="submit"
-              disabled={savingGoal || !goalTitle.trim()}
+              disabled={!goalTitle.trim()}
               className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-50"
             >
               <Save className="h-3.5 w-3.5" />
-              <span>{savingGoal ? "保存中..." : "目標を保存"}</span>
+              <span>目標を保存</span>
             </button>
           </div>
         </form>

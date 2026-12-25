@@ -125,13 +125,13 @@ export function HabitsView({
     };
   }, [persistedHabitIds, completedLogCount]);
 
-  async function moveInList(list: HabitDto[], index: number, delta: -1 | 1) {
+  function moveInList(list: HabitDto[], index: number, delta: -1 | 1) {
     const target = index + delta;
     if (target < 0 || target >= list.length) return;
     const next = [...list];
     const [item] = next.splice(index, 1);
     next.splice(target, 0, item);
-    await onReorderHabits(next.map((h) => h.id));
+    void onReorderHabits(next.map((h) => h.id));
   }
 
   function toggleNewTrainingDay(day: number) {
@@ -151,18 +151,21 @@ export function HabitsView({
     void onUpdateHabit(habit.id, { daysOfWeek: nextDays });
   }
 
-  async function handleAddRoutine(e: React.FormEvent) {
+  function handleAddRoutine(e: React.FormEvent) {
     e.preventDefault();
     if (!newRoutineTitle.trim()) return;
-    await onAddHabit(newRoutineKind, newRoutineTitle, [0, 1, 2, 3, 4, 5, 6]);
+    const title = newRoutineTitle;
     setNewRoutineTitle("");
+    void onAddHabit(newRoutineKind, title, [0, 1, 2, 3, 4, 5, 6]);
   }
 
-  async function handleAddTraining(e: React.FormEvent) {
+  function handleAddTraining(e: React.FormEvent) {
     e.preventDefault();
     if (!newTrainingTitle.trim() || newTrainingDays.length === 0) return;
-    await onAddHabit("training", newTrainingTitle, newTrainingDays);
+    const title = newTrainingTitle;
+    const days = newTrainingDays;
     setNewTrainingTitle("");
+    void onAddHabit("training", title, days);
   }
 
   const totalMap = new Map(

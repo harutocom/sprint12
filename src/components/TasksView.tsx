@@ -100,7 +100,6 @@ export function TasksView({
   const [dueHour, setDueHour] = useState<string>("");
   const [repeatRule, setRepeatRule] = useState<TaskRepeatRule>("none");
   const [remindOffset, setRemindOffset] = useState<string>("");
-  const [adding, setAdding] = useState(false);
 
   const [editingTaskId, setEditingTaskId] = useState<number | null>(null);
   const [editTitle, setEditTitle] = useState("");
@@ -109,7 +108,6 @@ export function TasksView({
   const [editDueHour, setEditDueHour] = useState("");
   const [editRepeatRule, setEditRepeatRule] = useState<TaskRepeatRule>("none");
   const [editRemindOffset, setEditRemindOffset] = useState("");
-  const [savingEdit, setSavingEdit] = useState(false);
 
   function startEdit(task: TaskDto) {
     setEditingTaskId(task.id);
@@ -127,27 +125,21 @@ export function TasksView({
     setEditingTaskId(null);
   }
 
-  async function handleSaveEdit(e: React.FormEvent, taskId: number) {
+  function handleSaveEdit(e: React.FormEvent, taskId: number) {
     e.preventDefault();
     const trimmed = editTitle.trim();
     if (!trimmed) return;
-    setSavingEdit(true);
-    try {
-      await onUpdateTask(taskId, {
-        title: trimmed,
-        priority: editPriority,
-        dueDate: editDueDate || null,
-        dueHour: editDueDate && editDueHour !== "" ? Number(editDueHour) : null,
-        repeatRule: editRepeatRule,
-        remindOffsetHours:
-          editDueDate && editRemindOffset !== ""
-            ? Number(editRemindOffset)
-            : null,
-      });
-      setEditingTaskId(null);
-    } finally {
-      setSavingEdit(false);
-    }
+    const payload = {
+      title: trimmed,
+      priority: editPriority,
+      dueDate: editDueDate || null,
+      dueHour: editDueDate && editDueHour !== "" ? Number(editDueHour) : null,
+      repeatRule: editRepeatRule,
+      remindOffsetHours:
+        editDueDate && editRemindOffset !== "" ? Number(editRemindOffset) : null,
+    };
+    setEditingTaskId(null);
+    void onUpdateTask(taskId, payload);
   }
 
   const sorted = sortTasks(tasks);
@@ -168,29 +160,25 @@ export function TasksView({
   ).length;
   const doneCount = sorted.filter((t) => t.completed).length;
 
-  async function handleSubmit(e: React.FormEvent) {
+  function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const trimmed = title.trim();
     if (!trimmed) return;
-    setAdding(true);
-    try {
-      await onAddTask({
-        title: trimmed,
-        priority,
-        dueDate: dueDate || null,
-        dueHour: dueDate && dueHour !== "" ? Number(dueHour) : null,
-        repeatRule,
-        remindOffsetHours:
-          dueDate && remindOffset !== "" ? Number(remindOffset) : null,
-      });
-      setTitle("");
-      setDueDate("");
-      setDueHour("");
-      setRepeatRule("none");
-      setRemindOffset("");
-    } finally {
-      setAdding(false);
-    }
+    const payload = {
+      title: trimmed,
+      priority,
+      dueDate: dueDate || null,
+      dueHour: dueDate && dueHour !== "" ? Number(dueHour) : null,
+      repeatRule,
+      remindOffsetHours:
+        dueDate && remindOffset !== "" ? Number(remindOffset) : null,
+    };
+    setTitle("");
+    setDueDate("");
+    setDueHour("");
+    setRepeatRule("none");
+    setRemindOffset("");
+    void onAddTask(payload);
   }
 
   return (
@@ -208,7 +196,7 @@ export function TasksView({
             />
             <button
               type="submit"
-              disabled={adding || !title.trim()}
+              disabled={!title.trim()}
               className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-40"
             >
               <Plus className="h-4 w-4" />
@@ -498,7 +486,6 @@ export function TasksView({
                         <button
                           type="button"
                           onClick={cancelEdit}
-                          disabled={savingEdit}
                           className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40"
                         >
                           <X className="h-3.5 w-3.5" />
@@ -506,7 +493,7 @@ export function TasksView({
                         </button>
                         <button
                           type="submit"
-                          disabled={savingEdit || !editTitle.trim()}
+                          disabled={!editTitle.trim()}
                           className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40"
                         >
                           <Check className="h-3.5 w-3.5" />

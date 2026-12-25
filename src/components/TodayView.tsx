@@ -119,10 +119,8 @@ export function TodayView({
   );
 
   const [newTitle, setNewTitle] = useState("");
-  const [adding, setAdding] = useState(false);
   const [movingId, setMovingId] = useState<number | null>(null);
   const [newTaskTitle, setNewTaskTitle] = useState("");
-  const [addingTask, setAddingTask] = useState(false);
 
   const [journalText, setJournalText] = useState(todayJournal?.content ?? "");
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">(
@@ -196,37 +194,27 @@ export function TodayView({
     todayJournal && todayJournal.content.trim().length > 0,
   );
 
-  async function handleQuickAddTask(e: React.FormEvent) {
+  function handleQuickAddTask(e: React.FormEvent) {
     e.preventDefault();
     const trimmed = newTaskTitle.trim();
     if (!trimmed) return;
-    setAddingTask(true);
-    try {
-      await onAddTask({
-        title: trimmed,
-        priority: "high",
-        dueDate: today,
-        dueHour: null,
-        repeatRule: "none",
-        remindOffsetHours: null,
-      });
-      setNewTaskTitle("");
-    } finally {
-      setAddingTask(false);
-    }
+    setNewTaskTitle("");
+    void onAddTask({
+      title: trimmed,
+      priority: "high",
+      dueDate: today,
+      dueHour: null,
+      repeatRule: "none",
+      remindOffsetHours: null,
+    });
   }
 
-  async function handleAdd(e: React.FormEvent) {
+  function handleAdd(e: React.FormEvent) {
     e.preventDefault();
     const trimmed = newTitle.trim();
     if (!trimmed) return;
-    setAdding(true);
-    try {
-      await onAddTactic(trimmed, [todayDayOfWeek]);
-      setNewTitle("");
-    } finally {
-      setAdding(false);
-    }
+    setNewTitle("");
+    void onAddTactic(trimmed, [todayDayOfWeek]);
   }
 
   async function handleSaveJournal() {
@@ -553,7 +541,7 @@ export function TodayView({
               />
               <button
                 type="submit"
-                disabled={adding || !newTitle.trim()}
+                disabled={!newTitle.trim()}
                 className="inline-flex min-h-10 items-center gap-1 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-40"
               >
                 <Plus className="h-4 w-4" />
@@ -795,7 +783,7 @@ export function TodayView({
               />
               <button
                 type="submit"
-                disabled={addingTask || !newTaskTitle.trim()}
+                disabled={!newTaskTitle.trim()}
                 className="inline-flex min-h-10 items-center gap-1 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-40"
               >
                 <Plus className="h-4 w-4" />

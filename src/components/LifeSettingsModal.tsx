@@ -22,8 +22,6 @@ export function LifeSettingsModal({
     String(settings.lifeExpectancyYears),
   );
   const [showSeconds, setShowSeconds] = useState(settings.showSeconds);
-  const [saving, setSaving] = useState(false);
-
   useEffect(() => {
     if (!open) return;
     setBirthDate(settings.birthDate ?? "");
@@ -39,21 +37,16 @@ export function LifeSettingsModal({
     return Math.max(30, Math.min(120, parsed));
   }
 
-  async function handleSubmit(e: React.FormEvent) {
+  function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const clamped = clampExpectancy(expectancy);
     setExpectancy(String(clamped));
-    setSaving(true);
-    try {
-      const ok = await onSave({
-        birthDate: birthDate.trim() || null,
-        lifeExpectancyYears: clamped,
-        showSeconds,
-      });
-      if (ok) onClose();
-    } finally {
-      setSaving(false);
-    }
+    void onSave({
+      birthDate: birthDate.trim() || null,
+      lifeExpectancyYears: clamped,
+      showSeconds,
+    });
+    onClose();
   }
 
   return (
@@ -127,11 +120,10 @@ export function LifeSettingsModal({
 
           <button
             type="submit"
-            disabled={saving}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 active:scale-[0.98] disabled:opacity-50"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 active:scale-[0.98]"
           >
             <Save className="h-4 w-4" />
-            <span>{saving ? "保存中..." : "保存する"}</span>
+            <span>保存する</span>
           </button>
         </form>
       </div>

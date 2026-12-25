@@ -158,17 +158,14 @@ export function StudyView({
   const [manualMemo, setManualMemo] = useState("");
   const [manualNextNote, setManualNextNote] = useState("");
   const [showManualNextNote, setShowManualNextNote] = useState(false);
-  const [savingLog, setSavingLog] = useState(false);
 
   // Subject form & edit state
   const [newSubjectTitle, setNewSubjectTitle] = useState("");
   const [newSubjectGoal, setNewSubjectGoal] = useState("180");
-  const [addingSubject, setAddingSubject] = useState(false);
   const [editingSubjectId, setEditingSubjectId] = useState<number | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editGoal, setEditGoal] = useState("180");
   const [editNextNote, setEditNextNote] = useState("");
-  const [savingSubject, setSavingSubject] = useState(false);
 
   // Subject manage mode & log list sub-view state
   const [managingSubjects, setManagingSubjects] = useState(false);
@@ -357,63 +354,50 @@ export function StudyView({
     setShowTimerNextNote(false);
   }
 
-  async function handleSaveTimerLog(e: React.FormEvent) {
+  function handleSaveTimerLog(e: React.FormEvent) {
     e.preventDefault();
     if (!pendingTimerLog) return;
     const mins = Math.round(Number(pendingTimerLog.minutes));
     if (!Number.isFinite(mins) || mins < 1 || mins > 1440) return;
-    setSavingLog(true);
-    try {
-      await onAddLog({
-        subjectId: pendingTimerLog.subjectId,
-        date: today,
-        minutes: mins,
-        memo: pendingTimerLog.memo,
-        nextNote: pendingTimerLog.nextNote,
-      });
-      setPendingTimerLog(null);
-      setShowTimerNextNote(false);
-    } finally {
-      setSavingLog(false);
-    }
+    const payload = {
+      subjectId: pendingTimerLog.subjectId,
+      date: today,
+      minutes: mins,
+      memo: pendingTimerLog.memo,
+      nextNote: pendingTimerLog.nextNote,
+    };
+    setPendingTimerLog(null);
+    setShowTimerNextNote(false);
+    void onAddLog(payload);
   }
 
-  async function handleSaveManualLog(e: React.FormEvent) {
+  function handleSaveManualLog(e: React.FormEvent) {
     e.preventDefault();
     if (!selectedSubjectId || selectedSubjectId < 0) return;
     const mins = Math.round(Number(manualMinutes));
     if (!Number.isFinite(mins) || mins < 1 || mins > 1440) return;
-    setSavingLog(true);
-    try {
-      await onAddLog({
-        subjectId: selectedSubjectId,
-        date: manualDate === "today" ? today : yesterday,
-        minutes: mins,
-        memo: manualMemo,
-        nextNote: manualNextNote,
-      });
-      setManualMemo("");
-      setManualNextNote("");
-      setShowManualNextNote(false);
-    } finally {
-      setSavingLog(false);
-    }
+    const payload = {
+      subjectId: selectedSubjectId,
+      date: manualDate === "today" ? today : yesterday,
+      minutes: mins,
+      memo: manualMemo,
+      nextNote: manualNextNote,
+    };
+    setManualMemo("");
+    setManualNextNote("");
+    setShowManualNextNote(false);
+    void onAddLog(payload);
   }
 
-  async function handleCreateSubject(e: React.FormEvent) {
+  function handleCreateSubject(e: React.FormEvent) {
     e.preventDefault();
     const trimmed = newSubjectTitle.trim();
     if (!trimmed) return;
     const goal = Number(newSubjectGoal);
     const weeklyGoalMinutes =
       Number.isFinite(goal) && goal >= 0 ? Math.min(10080, Math.round(goal)) : 180;
-    setAddingSubject(true);
-    try {
-      await onAddSubject({ title: trimmed, weeklyGoalMinutes });
-      setNewSubjectTitle("");
-    } finally {
-      setAddingSubject(false);
-    }
+    setNewSubjectTitle("");
+    void onAddSubject({ title: trimmed, weeklyGoalMinutes });
   }
 
   function startEditSubject(s: StudySubjectDto) {
@@ -423,7 +407,7 @@ export function StudyView({
     setEditNextNote(s.nextNote);
   }
 
-  async function handleSaveSubjectEdit(e: React.FormEvent, subjectId: number) {
+  function handleSaveSubjectEdit(e: React.FormEvent, subjectId: number) {
     e.preventDefault();
     const trimmed = editTitle.trim();
     if (!trimmed) return;
@@ -432,17 +416,13 @@ export function StudyView({
       Number.isFinite(parsedGoal) && parsedGoal >= 0
         ? Math.min(10080, Math.round(parsedGoal))
         : 0;
-    setSavingSubject(true);
-    try {
-      await onUpdateSubject(subjectId, {
-        title: trimmed,
-        weeklyGoalMinutes,
-        nextNote: editNextNote,
-      });
-      setEditingSubjectId(null);
-    } finally {
-      setSavingSubject(false);
-    }
+    const nextNote = editNextNote;
+    setEditingSubjectId(null);
+    void onUpdateSubject(subjectId, {
+      title: trimmed,
+      weeklyGoalMinutes,
+      nextNote,
+    });
   }
 
   function openLogList(subjectId: number | "all") {
@@ -818,7 +798,6 @@ export function StudyView({
                       </button>
                       <button
                         type="submit"
-                        disabled={savingLog}
                         className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 active:scale-95 disabled:opacity-40"
                       >
                         <Check className="h-3.5 w-3.5" />
@@ -1001,7 +980,6 @@ export function StudyView({
                 <div className="flex justify-end">
                   <button
                     type="submit"
-                    disabled={savingLog}
                     className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-slate-900 px-4 text-xs font-bold text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-40"
                   >
                     <Check className="h-3.5 w-3.5" />
@@ -1113,7 +1091,7 @@ export function StudyView({
                         </button>
                         <button
                           type="submit"
-                          disabled={savingSubject || !editTitle.trim()}
+                          disabled={!editTitle.trim()}
                           className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40"
                         >
                           <Check className="h-3.5 w-3.5" />
@@ -1255,7 +1233,7 @@ export function StudyView({
             </div>
             <button
               type="submit"
-              disabled={addingSubject || !newSubjectTitle.trim()}
+              disabled={!newSubjectTitle.trim()}
               className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-40"
             >
               <Plus className="h-4 w-4" />
