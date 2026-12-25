@@ -93,3 +93,43 @@ export const pushSubscriptions = pgTable("push_subscriptions", {
     .notNull()
     .defaultNow(),
 });
+
+export const userSettings = pgTable("user_settings", {
+  id: serial("id").primaryKey(),
+  birthDate: text("birth_date"), // YYYY-MM-DD (nullable until configured)
+  lifeExpectancyYears: integer("life_expectancy_years").notNull().default(80),
+  showSeconds: boolean("show_seconds").notNull().default(true),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const habits = pgTable("habits", {
+  id: serial("id").primaryKey(),
+  kind: text("kind", { enum: ["morning", "evening", "training"] }).notNull(),
+  title: text("title").notNull(),
+  daysOfWeek: text("days_of_week").notNull().default("[0,1,2,3,4,5,6]"), // JSON array of 0=Mon..6=Sun
+  sortOrder: integer("sort_order").notNull().default(0),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const habitLogs = pgTable(
+  "habit_logs",
+  {
+    id: serial("id").primaryKey(),
+    habitId: integer("habit_id")
+      .notNull()
+      .references(() => habits.id, { onDelete: "cascade" }),
+    date: text("date").notNull(), // YYYY-MM-DD
+    completed: boolean("completed").notNull().default(true),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("habit_logs_habit_date_idx").on(table.habitId, table.date),
+  ],
+);

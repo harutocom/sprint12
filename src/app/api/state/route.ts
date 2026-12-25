@@ -1,7 +1,15 @@
 import { asc, desc, eq, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import { cycles, journals, tactics, weeks } from "@/db/schema";
+import {
+  cycles,
+  habitLogs,
+  habits,
+  journals,
+  tactics,
+  userSettings,
+  weeks,
+} from "@/db/schema";
 import { ensureDbConfigured } from "@/lib/api-helpers";
 import {
   addDays,
@@ -10,13 +18,18 @@ import {
   getCycleDayNumber,
   getDayOfWeek,
   getJstToday,
+  getMondayOfWeek,
   getWeekDates,
 } from "@/lib/dates";
+import { parseDaysOfWeek } from "@/lib/habits";
 import type {
   AppStateResponse,
   CycleDto,
+  HabitDto,
+  HabitLogDto,
   JournalDto,
   TacticDto,
+  UserSettingsDto,
   WeekSummaryDto,
 } from "@/types/sprint";
 
@@ -31,12 +44,62 @@ export async function GET() {
   const todayDayOfWeek = getDayOfWeek(today);
   const yesterday = addDays(today, -1);
 
-  // Round-trip 1: Prefer active cycle ("active" < "completed"), fallback to most recent
-  const [cycleRow] = await db
-    .select()
-    .from(cycles)
-    .orderBy(asc(cycles.status), desc(cycles.createdAt))
-    .limit(1);
+  // Current calendar Mon..Sun + yesterday (for routine/training checks & yesterday recovery)
+  const currentMonday = getMondayOfWeek(today);
+  const calendarWeekDates = Array.from({ length: 7 }, (_, i) =>
+    addDays(currentMonday, i),
+  );
+  const habitDates = Array.from(new Set([...calendarWeekDates, yesterday]));
+
+  // Round-trip 1: Fetch active cycle (or latest), user settings, active habits, and current-week habit logs in parallel
+  const [[cycleRow], [settingsRow], habitRows, habitLogRows] =
+    await Promise.all([
+      db
+        .select()
+        .from(cycles)
+        .orderBy(asc(cycles.status), desc(cycles.createdAt))
+        .limit(1),
+      db.select().from(userSettings).orderBy(asc(userSettings.id)).limit(1),
+      db
+        .select()
+        .from(habits)
+        .where(eq(habits.active, true))
+        .orderBy(asc(habits.sortOrder), asc(habits.id)),
+      db
+        .select()
+        .from(habitLogs)
+        .where(inArray(habitLogs.date, habitDates)),
+    ]);
+
+  const settingsDto: UserSettingsDto = settingsRow
+    ? {
+        birthDate: settingsRow.birthDate,
+        lifeExpectancyYears: settingsRow.lifeExpectancyYears,
+        showSeconds: settingsRow.showSeconds,
+      }
+    : {
+        birthDate: null,
+        lifeExpectancyYears: 80,
+        showSeconds: true,
+      };
+
+  const habitDtos: HabitDto[] = habitRows.map((h) => ({
+    id: h.id,
+    kind: h.kind,
+    title: h.title,
+    daysOfWeek: parseDaysOfWeek(h.daysOfWeek),
+    sortOrder: h.sortOrder,
+    active: h.active,
+    createdAt: h.createdAt.toISOString(),
+  }));
+
+  const habitLogDtos: HabitLogDto[] = habitLogRows.map((l) => ({
+    id: l.id,
+    habitId: l.habitId,
+    date: l.date,
+    completed: l.completed,
+    updatedAt: l.updatedAt.toISOString(),
+  }));
 
   if (!cycleRow) {
     const empty: AppStateResponse = {
@@ -54,6 +117,9 @@ export async function GET() {
       allJournals: [],
       todayJournal: null,
       yesterdayJournal: null,
+      settings: settingsDto,
+      habits: habitDtos,
+      habitLogs: habitLogDtos,
     };
     return NextResponse.json(empty);
   }
@@ -106,7 +172,6 @@ export async function GET() {
         ? w.finalScore
         : computeScore(completedTactics, totalTactics);
 
-    // Calendar-driven status: reviewed stays reviewed, otherwise derive from today's date
     const status: WeekSummaryDto["status"] =
       w.status === "reviewed"
         ? "reviewed"
@@ -193,6 +258,9 @@ export async function GET() {
     allJournals: journalDtos,
     todayJournal,
     yesterdayJournal,
+    settings: settingsDto,
+    habits: habitDtos,
+    habitLogs: habitLogDtos,
   };
 
   return NextResponse.json(response);

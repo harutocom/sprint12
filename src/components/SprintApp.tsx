@@ -4,23 +4,25 @@ import { useState } from "react";
 import {
   AlertCircle,
   Bell,
+  BookOpen,
   CalendarDays,
   CheckCircle2,
-  ClipboardCheck,
   Compass,
-  Map as MapIcon,
+  ListTodo,
+  Repeat,
   RotateCcw,
 } from "lucide-react";
 import { useSprintState } from "@/hooks/useSprintState";
 import { CycleSetupWizard, DatabaseSetupGuide } from "./CycleSetup";
+import { HabitsView } from "./HabitsView";
+import { LifeCountdown } from "./LifeCountdown";
+import { LifeSettingsModal } from "./LifeSettingsModal";
 import { LoadingSkeleton } from "./LoadingSkeleton";
 import { NotificationModal } from "./NotificationModal";
-import { RoadmapView } from "./RoadmapView";
+import { TwelveWeekHub } from "./TwelveWeekHub";
 import { TodayView } from "./TodayView";
-import { WamView } from "./WamView";
-import { WeekView } from "./WeekView";
 
-type TabKey = "today" | "week" | "wam" | "roadmap";
+type TabKey = "today" | "twelve" | "tasks" | "study" | "habits";
 
 const NAV_ITEMS: {
   key: TabKey;
@@ -28,15 +30,17 @@ const NAV_ITEMS: {
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
   { key: "today", label: "今日", icon: CheckCircle2 },
-  { key: "week", label: "今週", icon: CalendarDays },
-  { key: "wam", label: "WAM", icon: ClipboardCheck },
-  { key: "roadmap", label: "12週", icon: MapIcon },
+  { key: "twelve", label: "12週", icon: CalendarDays },
+  { key: "tasks", label: "タスク", icon: ListTodo },
+  { key: "study", label: "勉強", icon: BookOpen },
+  { key: "habits", label: "習慣", icon: Repeat },
 ];
 
 export function SprintApp() {
   const [tab, setTab] = useState<TabKey>("today");
   const [creatingNewCycle, setCreatingNewCycle] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [lifeModalOpen, setLifeModalOpen] = useState(false);
 
   const {
     state,
@@ -60,6 +64,12 @@ export function SprintApp() {
     handleUpdateCycle,
     handleUpdateWeekMilestone,
     handleRestartCycle,
+    handleUpdateSettings,
+    handleToggleHabitLog,
+    handleAddHabit,
+    handleUpdateHabit,
+    handleDeleteHabit,
+    handleReorderHabits,
   } = useSprintState();
 
   if (loading) {
@@ -113,7 +123,7 @@ export function SprintApp() {
           onCreated={async () => {
             setCreatingNewCycle(false);
             await fetchState();
-            setTab("roadmap");
+            setTab("twelve");
           }}
         />
       </div>
@@ -125,8 +135,8 @@ export function SprintApp() {
   return (
     <div className="min-h-dvh md:flex">
       {/* PC Left Sidebar */}
-      <aside className="hidden w-56 shrink-0 flex-col border-r border-slate-200 bg-white px-4 py-6 md:flex">
-        <div className="mb-8 flex items-center gap-2.5 px-2">
+      <aside className="hidden w-60 shrink-0 flex-col border-r border-slate-200 bg-white px-4 py-5 md:flex">
+        <div className="mb-4 flex items-center gap-2.5 px-1">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-xs font-bold text-white">
             12
           </div>
@@ -138,6 +148,14 @@ export function SprintApp() {
               {weekLabel} / 12
             </p>
           </div>
+        </div>
+
+        {/* Life Countdown in PC Sidebar Header */}
+        <div className="mb-5">
+          <LifeCountdown
+            settings={state.settings}
+            onOpenSettings={() => setLifeModalOpen(true)}
+          />
         </div>
 
         <nav className="space-y-1">
@@ -175,7 +193,7 @@ export function SprintApp() {
             <div className="flex items-center justify-between gap-1.5 text-[11px] font-semibold text-slate-500">
               <span className="flex items-center gap-1.5">
                 <Compass className="h-3.5 w-3.5" />
-                <span>今週のスコア</span>
+                <span>12週スコア</span>
               </span>
               {syncing && (
                 <span
@@ -192,37 +210,36 @@ export function SprintApp() {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 pb-24 md:pb-10">
-        {/* Mobile Top Bar */}
-        <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur md:hidden">
-          <div className="flex items-center gap-2">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-900 text-[11px] font-bold text-white">
+      <main className="flex-1 pb-20 md:pb-8">
+        {/* Mobile Top Bar with Life Countdown */}
+        <header className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 py-2.5 backdrop-blur md:hidden">
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-[11px] font-bold text-white">
               12
             </div>
-            <span className="text-sm font-bold text-slate-900">Sprint12</span>
+            <LifeCountdown
+              settings={state.settings}
+              onOpenSettings={() => setLifeModalOpen(true)}
+              compact
+            />
             {syncing && (
               <span
                 title="同期中"
-                className="h-2 w-2 animate-pulse rounded-full bg-indigo-500"
+                className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-indigo-500"
               />
             )}
           </div>
-          <div className="flex items-center gap-2">
-            <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700 tabular-nums">
-              {weekLabel} ・ {state.activeWeek.score}%
-            </span>
-            <button
-              type="button"
-              aria-label="通知設定"
-              onClick={() => setNotifOpen(true)}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 active:scale-95"
-            >
-              <Bell className="h-4 w-4" />
-            </button>
-          </div>
+          <button
+            type="button"
+            aria-label="通知設定"
+            onClick={() => setNotifOpen(true)}
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 active:scale-95"
+          >
+            <Bell className="h-4 w-4" />
+          </button>
         </header>
 
-        <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6 sm:py-8">
+        <div className="mx-auto max-w-5xl px-3.5 py-3.5 sm:px-6 sm:py-6">
           {tab === "today" && (
             <TodayView
               cycle={state.cycle}
@@ -234,47 +251,36 @@ export function SprintApp() {
               cycleDayNumber={state.cycleDayNumber}
               todayJournal={state.todayJournal}
               yesterdayJournal={state.yesterdayJournal}
+              habits={state.habits}
+              habitLogs={state.habitLogs}
               onToggleTactic={handleToggleTactic}
               onMoveTacticDay={handleMoveTacticDay}
               onMoveTacticsToToday={handleMoveTacticsToToday}
               onAddTactic={handleAddTactic}
               onSaveJournal={handleSaveJournal}
+              onToggleHabitLog={handleToggleHabitLog}
+              onOpenHabitsTab={() => setTab("habits")}
             />
           )}
 
-          {tab === "week" && (
-            <WeekView
+          {tab === "twelve" && (
+            <TwelveWeekHub
               cycle={state.cycle}
               activeWeek={state.activeWeek}
+              weeks={state.weeks}
               tactics={state.activeWeekTactics}
+              allJournals={state.allJournals}
               today={state.today}
               todayDayOfWeek={state.todayDayOfWeek}
               onToggleTactic={handleToggleTactic}
               onMoveTacticDay={handleMoveTacticDay}
               onAddTactic={handleAddTactic}
               onDeleteTactic={handleDeleteTactic}
-            />
-          )}
-
-          {tab === "wam" && (
-            <WamView
-              cycle={state.cycle}
-              activeWeek={state.activeWeek}
-              weeks={state.weeks}
-              allJournals={state.allJournals}
               onSaveWeekReview={handleSaveWeekReview}
               onCompleteWeek={async (weekId, options) => {
                 const ok = await handleCompleteWeek(weekId, options);
                 if (ok) setTab("today");
               }}
-            />
-          )}
-
-          {tab === "roadmap" && (
-            <RoadmapView
-              cycle={state.cycle}
-              weeks={state.weeks}
-              activeWeekNumber={state.activeWeek.weekNumber}
               onUpdateCycle={handleUpdateCycle}
               onUpdateWeekMilestone={handleUpdateWeekMilestone}
               onRestartCycle={async (cycleId) => {
@@ -284,12 +290,51 @@ export function SprintApp() {
               onStartNewCycle={() => setCreatingNewCycle(true)}
             />
           )}
+
+          {tab === "tasks" && (
+            <section className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center shadow-sm">
+              <ListTodo className="mx-auto h-8 w-8 text-slate-400" />
+              <h1 className="mt-3 text-base font-bold text-slate-900">
+                雑多タスク管理（Phase 2 で追加予定）
+              </h1>
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+                フォルダ分けなし・優先順位絞り込み・日時＆繰り返し・1時間単位の事前リマインド通知をここに追加します。
+              </p>
+            </section>
+          )}
+
+          {tab === "study" && (
+            <section className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center shadow-sm">
+              <BookOpen className="mx-auto h-8 w-8 text-slate-400" />
+              <h1 className="mt-3 text-base font-bold text-slate-900">
+                勉強時間・ログ管理（Phase 3 で追加予定）
+              </h1>
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+                科目別タイマー計測・手動時間入力・やったこと1行ログ・控えめな「次にやること」をここに追加します。
+              </p>
+            </section>
+          )}
+
+          {tab === "habits" && (
+            <HabitsView
+              habits={state.habits}
+              habitLogs={state.habitLogs}
+              today={state.today}
+              yesterday={state.yesterday}
+              todayDayOfWeek={state.todayDayOfWeek}
+              onToggleHabitLog={handleToggleHabitLog}
+              onAddHabit={handleAddHabit}
+              onUpdateHabit={handleUpdateHabit}
+              onDeleteHabit={handleDeleteHabit}
+              onReorderHabits={handleReorderHabits}
+            />
+          )}
         </div>
       </main>
 
-      {/* Mobile Bottom 4-Tab Bar */}
+      {/* Mobile Bottom 5-Tab Bar */}
       <nav className="fixed right-0 bottom-0 left-0 z-20 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
-        <div className="grid grid-cols-4">
+        <div className="grid grid-cols-5">
           {NAV_ITEMS.map(({ key, label, icon: Icon }) => {
             const active = tab === key;
             return (
@@ -297,7 +342,7 @@ export function SprintApp() {
                 key={key}
                 type="button"
                 onClick={() => setTab(key)}
-                className={`flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-semibold transition active:scale-95 ${
+                className={`flex min-h-14 flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition active:scale-95 ${
                   active ? "text-indigo-600" : "text-slate-500"
                 }`}
               >
@@ -341,6 +386,13 @@ export function SprintApp() {
       <NotificationModal
         open={notifOpen}
         onClose={() => setNotifOpen(false)}
+      />
+
+      <LifeSettingsModal
+        open={lifeModalOpen}
+        settings={state.settings}
+        onClose={() => setLifeModalOpen(false)}
+        onSave={handleUpdateSettings}
       />
     </div>
   );

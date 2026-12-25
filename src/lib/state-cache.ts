@@ -1,7 +1,13 @@
 import { computeScore, getWeekDates } from "@/lib/dates";
-import type { AppStateResponse, JournalDto, TacticDto } from "@/types/sprint";
+import type {
+  AppStateResponse,
+  HabitDto,
+  HabitLogDto,
+  JournalDto,
+  TacticDto,
+} from "@/types/sprint";
 
-export const STATE_CACHE_KEY = "sprint12:state:v3";
+export const STATE_CACHE_KEY = "sprint12:state:v4";
 
 export function readStateCache(): AppStateResponse | null {
   try {
@@ -132,6 +138,44 @@ export function restoreJournalLocally(
       date === prev.today ? (previousEntry ?? null) : prev.todayJournal,
     yesterdayJournal:
       date === prev.yesterday ? (previousEntry ?? null) : prev.yesterdayJournal,
+  };
+  writeStateCache(nextState);
+  return nextState;
+}
+
+export function sortHabits(list: HabitDto[]): HabitDto[] {
+  return [...list].sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
+}
+
+export function toggleHabitLogLocally(
+  prev: AppStateResponse,
+  habitId: number,
+  date: string,
+  completed: boolean,
+  savedLog?: HabitLogDto,
+): AppStateResponse {
+  const existingIdx = prev.habitLogs.findIndex(
+    (l) => l.habitId === habitId && l.date === date,
+  );
+  const entry: HabitLogDto = savedLog ?? {
+    id:
+      existingIdx >= 0
+        ? prev.habitLogs[existingIdx].id
+        : -Math.floor(Date.now() % 1_000_000_000),
+    habitId,
+    date,
+    completed,
+    updatedAt: new Date().toISOString(),
+  };
+
+  const nextLogs =
+    existingIdx >= 0
+      ? prev.habitLogs.map((l, idx) => (idx === existingIdx ? entry : l))
+      : [...prev.habitLogs, entry];
+
+  const nextState: AppStateResponse = {
+    ...prev,
+    habitLogs: nextLogs,
   };
   writeStateCache(nextState);
   return nextState;

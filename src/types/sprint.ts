@@ -46,6 +46,56 @@ export interface JournalDto {
   updatedAt: string;
 }
 
+export type HabitKind = "morning" | "evening" | "training";
+
+export interface UserSettingsDto {
+  birthDate: string | null; // YYYY-MM-DD
+  lifeExpectancyYears: number;
+  showSeconds: boolean;
+}
+
+export interface HabitDto {
+  id: number;
+  kind: HabitKind;
+  title: string;
+  daysOfWeek: number[]; // 0=Mon .. 6=Sun
+  sortOrder: number;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface HabitLogDto {
+  id: number;
+  habitId: number;
+  date: string; // YYYY-MM-DD
+  completed: boolean;
+  updatedAt: string;
+}
+
+export interface WeeklyHabitSummary {
+  weekStart: string; // YYYY-MM-DD (Mon)
+  weekEnd: string; // YYYY-MM-DD (Sun)
+  label: string; // e.g. "12/22〜"
+  routineCompleted: number;
+  routineTotal: number;
+  routineScore: number;
+  trainingCompleted: number;
+  trainingTotal: number;
+  trainingScore: number;
+}
+
+export interface HabitTotalCount {
+  habitId: number;
+  title: string;
+  kind: HabitKind;
+  completedCount: number;
+}
+
+export interface HabitHistoryResponse {
+  weeks: WeeklyHabitSummary[];
+  totals: HabitTotalCount[];
+}
+
 export interface AppStateResponse {
   configured: boolean;
   today: string; // YYYY-MM-DD (JST)
@@ -61,4 +111,7 @@ export interface AppStateResponse {
   allJournals: JournalDto[]; // All journals in cycle (for reviewing missed past weeks)
   todayJournal: JournalDto | null;
   yesterdayJournal: JournalDto | null;
+  settings: UserSettingsDto;
+  habits: HabitDto[];
+  habitLogs: HabitLogDto[]; // Current Mon..Sun + yesterday
 }

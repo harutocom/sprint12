@@ -6,10 +6,20 @@ import {
   readStateCache,
   recalcActiveWeek,
   restoreJournalLocally,
+  sortHabits,
   sortTactics,
+  toggleHabitLogLocally,
   writeStateCache,
 } from "@/lib/state-cache";
-import type { AppStateResponse, JournalDto, TacticDto } from "@/types/sprint";
+import type {
+  AppStateResponse,
+  HabitDto,
+  HabitKind,
+  HabitLogDto,
+  JournalDto,
+  TacticDto,
+  UserSettingsDto,
+} from "@/types/sprint";
 
 interface PendingDelete {
   tactic: TacticDto;
@@ -590,6 +600,278 @@ export function useSprintState() {
     }
   }
 
+  async function handleUpdateSettings(
+    payload: Partial<UserSettingsDto>,
+  ): Promise<boolean> {
+    const prevSettings = state?.settings;
+    if (prevSettings) {
+      setState((prev) => {
+        if (!prev) return prev;
+        const nextState: AppStateResponse = {
+          ...prev,
+          settings: { ...prev.settings, ...payload },
+        };
+        writeStateCache(nextState);
+        return nextState;
+      });
+    }
+
+    try {
+      const res = await fetch("/api/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error("PUT failed");
+      const data = (await res.json()) as { settings: UserSettingsDto };
+      setState((prev) => {
+        if (!prev) return prev;
+        const nextState: AppStateResponse = {
+          ...prev,
+          settings: data.settings,
+        };
+        writeStateCache(nextState);
+        return nextState;
+      });
+      return true;
+    } catch {
+      if (prevSettings) {
+        setState((prev) => {
+          if (!prev) return prev;
+          const nextState: AppStateResponse = {
+            ...prev,
+            settings: prevSettings,
+          };
+          writeStateCache(nextState);
+          return nextState;
+        });
+      }
+      showErrorToast("設定の保存に失敗しました");
+      return false;
+    }
+  }
+
+  async function handleToggleHabitLog(
+    habitId: number,
+    date: string,
+    nextCompleted: boolean,
+  ) {
+    const prevLog = state?.habitLogs.find(
+      (l) => l.habitId === habitId && l.date === date,
+    );
+    setState((prev) =>
+      prev ? toggleHabitLogLocally(prev, habitId, date, nextCompleted) : prev,
+    );
+
+    try {
+      const res = await fetch("/api/habit-logs", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ habitId, date, completed: nextCompleted }),
+      });
+      if (!res.ok) throw new Error("PUT failed");
+      const data = (await res.json()) as { log?: HabitLogDto };
+      if (data.log) {
+        setState((prev) =>
+          prev
+            ? toggleHabitLogLocally(
+                prev,
+                habitId,
+                date,
+                nextCompleted,
+                data.log,
+              )
+            : prev,
+        );
+      }
+    } catch {
+      setState((prev) =>
+        prev
+          ? toggleHabitLogLocally(
+              prev,
+              habitId,
+              date,
+              prevLog?.completed ?? false,
+              prevLog,
+            )
+          : prev,
+      );
+      showErrorToast("記録の保存に失敗しました");
+    }
+  }
+
+  async function handleAddHabit(
+    kind: HabitKind,
+    title: string,
+    daysOfWeek: number[],
+  ) {
+    const trimmed = title.trim();
+    if (!trimmed) return;
+    const tempId = tempIdRef.current--;
+    const sameKindMax = (state?.habits ?? [])
+      .filter((h) => h.kind === kind)
+      .reduce((m, h) => Math.max(m, h.sortOrder), -1);
+
+    const tempHabit: HabitDto = {
+      id: tempId,
+      kind,
+      title: trimmed,
+      daysOfWeek: kind === "training" ? daysOfWeek : [0, 1, 2, 3, 4, 5, 6],
+      sortOrder: sameKindMax + 1,
+      active: true,
+      createdAt: new Date().toISOString(),
+    };
+
+    setState((prev) => {
+      if (!prev) return prev;
+      const nextState: AppStateResponse = {
+        ...prev,
+        habits: sortHabits([...prev.habits, tempHabit]),
+      };
+      writeStateCache(nextState);
+      return nextState;
+    });
+
+    try {
+      const res = await fetch("/api/habits", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind, title: trimmed, daysOfWeek }),
+      });
+      if (!res.ok) throw new Error("POST failed");
+      const data = (await res.json()) as { habit?: HabitDto };
+      if (data.habit) {
+        const created = data.habit;
+        setState((prev) => {
+          if (!prev) return prev;
+          const nextState: AppStateResponse = {
+            ...prev,
+            habits: sortHabits([
+              ...prev.habits.filter((h) => h.id !== tempId),
+              created,
+            ]),
+          };
+          writeStateCache(nextState);
+          return nextState;
+        });
+      }
+    } catch {
+      setState((prev) => {
+        if (!prev) return prev;
+        const nextState: AppStateResponse = {
+          ...prev,
+          habits: prev.habits.filter((h) => h.id !== tempId),
+        };
+        writeStateCache(nextState);
+        return nextState;
+      });
+      showErrorToast("項目の追加に失敗しました");
+    }
+  }
+
+  async function handleUpdateHabit(
+    habitId: number,
+    payload: Partial<{ title: string; daysOfWeek: number[] }>,
+  ) {
+    const prevHabit = state?.habits.find((h) => h.id === habitId);
+    if (!prevHabit) return;
+
+    setState((prev) => {
+      if (!prev) return prev;
+      const nextState: AppStateResponse = {
+        ...prev,
+        habits: prev.habits.map((h) =>
+          h.id === habitId ? { ...h, ...payload } : h,
+        ),
+      };
+      writeStateCache(nextState);
+      return nextState;
+    });
+
+    try {
+      const res = await fetch(`/api/habits/${habitId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error("PATCH failed");
+    } catch {
+      setState((prev) => {
+        if (!prev) return prev;
+        const nextState: AppStateResponse = {
+          ...prev,
+          habits: prev.habits.map((h) => (h.id === habitId ? prevHabit : h)),
+        };
+        writeStateCache(nextState);
+        return nextState;
+      });
+      showErrorToast("項目の更新に失敗しました");
+    }
+  }
+
+  async function handleDeleteHabit(habitId: number) {
+    const prevHabits = state?.habits ?? [];
+    setState((prev) => {
+      if (!prev) return prev;
+      const nextState: AppStateResponse = {
+        ...prev,
+        habits: prev.habits.filter((h) => h.id !== habitId),
+      };
+      writeStateCache(nextState);
+      return nextState;
+    });
+
+    if (habitId < 0) return;
+    try {
+      const res = await fetch(`/api/habits/${habitId}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("DELETE failed");
+    } catch {
+      setState((prev) => {
+        if (!prev) return prev;
+        const nextState: AppStateResponse = { ...prev, habits: prevHabits };
+        writeStateCache(nextState);
+        return nextState;
+      });
+      showErrorToast("項目の削除に失敗しました");
+    }
+  }
+
+  async function handleReorderHabits(orderedIds: number[]) {
+    const prevHabits = state?.habits ?? [];
+    const orderMap = new Map(orderedIds.map((id, idx) => [id, idx]));
+
+    setState((prev) => {
+      if (!prev) return prev;
+      const nextState: AppStateResponse = {
+        ...prev,
+        habits: sortHabits(
+          prev.habits.map((h) =>
+            orderMap.has(h.id) ? { ...h, sortOrder: orderMap.get(h.id)! } : h,
+          ),
+        ),
+      };
+      writeStateCache(nextState);
+      return nextState;
+    });
+
+    try {
+      const res = await fetch("/api/habits/reorder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderedIds }),
+      });
+      if (!res.ok) throw new Error("POST failed");
+    } catch {
+      setState((prev) => {
+        if (!prev) return prev;
+        const nextState: AppStateResponse = { ...prev, habits: prevHabits };
+        writeStateCache(nextState);
+        return nextState;
+      });
+      showErrorToast("並び替えの保存に失敗しました");
+    }
+  }
+
   return {
     state,
     dbConfigured,
@@ -612,5 +894,11 @@ export function useSprintState() {
     handleUpdateCycle,
     handleUpdateWeekMilestone,
     handleRestartCycle,
+    handleUpdateSettings,
+    handleToggleHabitLog,
+    handleAddHabit,
+    handleUpdateHabit,
+    handleDeleteHabit,
+    handleReorderHabits,
   };
 }

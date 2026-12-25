@@ -29,6 +29,13 @@
       "when": 1797904100581,
       "tag": "0003_outgoing_mole_man",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798209696692,
+      "tag": "0004_careful_infant_terrible",
+      "breakpoints": true
     }
   ]
 }
