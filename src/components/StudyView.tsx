@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   Check,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Clock,
   Maximize2,
@@ -12,6 +13,7 @@ import {
   Pencil,
   Play,
   Plus,
+  Settings,
   Square,
   Trash2,
   X,
@@ -168,9 +170,11 @@ export function StudyView({
   const [editNextNote, setEditNextNote] = useState("");
   const [savingSubject, setSavingSubject] = useState(false);
 
-  // Expandable low-key detail toggles
-  const [expandedSubjectIds, setExpandedSubjectIds] = useState<Set<number>>(
-    () => new Set(),
+  // Subject manage mode & log list sub-view state
+  const [managingSubjects, setManagingSubjects] = useState(false);
+  const [showLogList, setShowLogList] = useState(false);
+  const [logFilterSubjectId, setLogFilterSubjectId] = useState<number | "all">(
+    "all",
   );
   const [expandedLogIds, setExpandedLogIds] = useState<Set<number>>(
     () => new Set(),
@@ -283,16 +287,6 @@ export function StudyView({
     () => new Map(subjects.map((s) => [s.id, s])),
     [subjects],
   );
-
-  const latestLogBySubject = useMemo(() => {
-    const map = new Map<number, StudyLogDto>();
-    for (const log of logs) {
-      if (!map.has(log.subjectId)) {
-        map.set(log.subjectId, log);
-      }
-    }
-    return map;
-  }, [logs]);
 
   const persistedSubjects = subjects.filter((s) => s.id > 0);
 
@@ -451,13 +445,9 @@ export function StudyView({
     }
   }
 
-  function toggleSubjectDetail(id: number) {
-    setExpandedSubjectIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  function openLogList(subjectId: number | "all") {
+    setLogFilterSubjectId(subjectId);
+    setShowLogList(true);
   }
 
   function toggleLogDetail(id: number) {
@@ -469,6 +459,22 @@ export function StudyView({
     });
   }
 
+  const filteredLogs = useMemo(
+    () =>
+      logFilterSubjectId === "all"
+        ? logs
+        : logs.filter((l) => l.subjectId === logFilterSubjectId),
+    [logs, logFilterSubjectId],
+  );
+  const filteredLogTotalMinutes = useMemo(
+    () => filteredLogs.reduce((sum, l) => sum + l.minutes, 0),
+    [filteredLogs],
+  );
+  const selectedFilterSubject =
+    logFilterSubjectId === "all"
+      ? undefined
+      : subjectMap.get(logFilterSubjectId);
+
   const timerSubject = activeTimer
     ? subjectMap.get(activeTimer.subjectId)
     : pendingTimerLog
@@ -477,7 +483,133 @@ export function StudyView({
 
   return (
     <div className="space-y-4">
-      {/* Weekly Study Progress Header */}
+      {showLogList ? (
+        <>
+          {/* Log List Header */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setShowLogList(false)}
+                  className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-95"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <span>戻る</span>
+                </button>
+                <h1 className="text-sm font-bold text-slate-900">
+                  勉強ログ一覧
+                </h1>
+              </div>
+              <span className="text-xs font-semibold text-slate-500 tabular-nums">
+                {filteredLogs.length}件・{formatMinutes(filteredLogTotalMinutes)}
+              </span>
+            </div>
+
+            {/* Subject Filter Pills */}
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setLogFilterSubjectId("all")}
+                className={`rounded-full px-3 py-1 text-xs font-bold transition active:scale-95 ${
+                  logFilterSubjectId === "all"
+                    ? "bg-slate-900 text-white"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
+              >
+                すべて
+              </button>
+              {subjects.map((s) => {
+                const active = logFilterSubjectId === s.id;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setLogFilterSubjectId(s.id)}
+                    className={`rounded-full px-3 py-1 text-xs font-bold transition active:scale-95 ${
+                      active
+                        ? "bg-indigo-600 text-white"
+                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    }`}
+                  >
+                    {s.title}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Quiet Next-Note for Selected Subject */}
+            {selectedFilterSubject?.nextNote && (
+              <div className="mt-3 rounded-xl border border-slate-200/80 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                <span className="font-semibold text-slate-400">
+                  次にやること:{" "}
+                </span>
+                {selectedFilterSubject.nextNote}
+              </div>
+            )}
+          </section>
+
+          {/* Filtered Logs */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            {filteredLogs.length === 0 ? (
+              <p className="py-8 text-center text-xs text-slate-400">
+                該当する勉強ログはありません
+              </p>
+            ) : (
+              <ul className="space-y-2">
+                {filteredLogs.map((log) => {
+                  const subject = subjectMap.get(log.subjectId);
+                  return (
+                    <li
+                      key={log.id}
+                      className="rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2.5"
+                    >
+                      <div className="flex items-start gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                            <span className="font-medium text-slate-500 tabular-nums">
+                              {formatShortDate(log.date)}
+                            </span>
+                            <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700">
+                              {subject?.title ?? "削除済み科目"}
+                            </span>
+                            <span className="font-bold tabular-nums text-slate-900">
+                              {formatMinutes(log.minutes)}
+                            </span>
+                          </div>
+                          {log.memo && (
+                            <p className="mt-1 text-xs leading-relaxed text-slate-700">
+                              {log.memo}
+                            </p>
+                          )}
+                          {log.nextNote && (
+                            <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                              <span className="font-semibold text-slate-400">
+                                次:{" "}
+                              </span>
+                              {log.nextNote}
+                            </p>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          aria-label="削除"
+                          onClick={() => void onDeleteLog(log.id)}
+                          className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        </>
+      ) : (
+        <>
+          {/* Weekly Study Progress Header */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
@@ -884,7 +1016,35 @@ export function StudyView({
 
       {/* Subjects List Card */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <h2 className="mb-3 text-sm font-bold text-slate-900">科目管理</h2>
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2 className="text-sm font-bold text-slate-900">科目管理</h2>
+          {subjects.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setManagingSubjects((prev) => {
+                  const next = !prev;
+                  if (!next) setEditingSubjectId(null);
+                  return next;
+                });
+              }}
+              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition active:scale-95 ${
+                managingSubjects
+                  ? "bg-slate-900 text-white"
+                  : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              {managingSubjects ? (
+                <span>完了</span>
+              ) : (
+                <>
+                  <Settings className="h-3.5 w-3.5" />
+                  <span>管理</span>
+                </>
+              )}
+            </button>
+          )}
+        </div>
 
         {subjects.length === 0 ? (
           <p className="mb-3 rounded-xl border border-dashed border-slate-200 py-5 text-center text-xs text-slate-400">
@@ -898,11 +1058,8 @@ export function StudyView({
                 s.weeklyGoalMinutes > 0
                   ? Math.min(100, Math.round((weekMins / s.weeklyGoalMinutes) * 100))
                   : 0;
-              const latestLog = latestLogBySubject.get(s.id);
-              const hasDetail = Boolean(s.nextNote || latestLog?.memo);
-              const expanded = expandedSubjectIds.has(s.id);
 
-              if (editingSubjectId === s.id) {
+              if (managingSubjects && editingSubjectId === s.id) {
                 return (
                   <li
                     key={s.id}
@@ -968,12 +1125,73 @@ export function StudyView({
                 );
               }
 
+              if (managingSubjects) {
+                return (
+                  <li
+                    key={s.id}
+                    className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5"
+                  >
+                    <div className="flex items-center gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                          <span className="text-sm font-bold text-slate-900">
+                            {s.title}
+                          </span>
+                          <span className="text-[11px] font-semibold tabular-nums text-indigo-700">
+                            週 {formatMinutesCompact(weekMins)}
+                            {s.weeklyGoalMinutes > 0
+                              ? ` / ${formatMinutesCompact(s.weeklyGoalMinutes)}`
+                              : ""}
+                          </span>
+                          {s.id > 0 && (
+                            <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 tabular-nums">
+                              累計{formatMinutesCompact(s.totalMinutes)}
+                            </span>
+                          )}
+                        </div>
+
+                        {s.weeklyGoalMinutes > 0 && (
+                          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                            <div
+                              className={`h-full rounded-full transition-all duration-300 ${
+                                pct >= 100 ? "bg-emerald-500" : "bg-indigo-500"
+                              }`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        aria-label="編集"
+                        disabled={s.id < 0}
+                        onClick={() => startEditSubject(s)}
+                        className="shrink-0 rounded-lg p-1.5 text-slate-500 hover:bg-slate-200/70 hover:text-slate-800 disabled:opacity-30"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+
+                      <button
+                        type="button"
+                        aria-label="削除"
+                        onClick={() => void onDeleteSubject(s.id)}
+                        className="shrink-0 rounded-lg p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </li>
+                );
+              }
+
               return (
-                <li
-                  key={s.id}
-                  className="rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2.5"
-                >
-                  <div className="flex items-center gap-2">
+                <li key={s.id}>
+                  <button
+                    type="button"
+                    onClick={() => openLogList(s.id)}
+                    className="flex w-full items-center gap-2 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2.5 text-left transition hover:border-slate-200 hover:bg-slate-100/70 active:scale-[0.99]"
+                  >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                         <span className="text-sm font-bold text-slate-900">
@@ -1003,63 +1221,8 @@ export function StudyView({
                         </div>
                       )}
                     </div>
-
-                    {hasDetail && (
-                      <button
-                        type="button"
-                        onClick={() => toggleSubjectDetail(s.id)}
-                        className="inline-flex shrink-0 items-center gap-0.5 rounded-lg px-2 py-1 text-[11px] font-medium text-slate-500 hover:bg-slate-200/70 hover:text-slate-700"
-                      >
-                        <span>前回メモ</span>
-                        {expanded ? (
-                          <ChevronUp className="h-3 w-3" />
-                        ) : (
-                          <ChevronDown className="h-3 w-3" />
-                        )}
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      aria-label="編集"
-                      disabled={s.id < 0}
-                      onClick={() => startEditSubject(s)}
-                      className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 disabled:opacity-30"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </button>
-
-                    <button
-                      type="button"
-                      aria-label="削除"
-                      onClick={() => void onDeleteSubject(s.id)}
-                      className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-
-                  {/* Low-key expandable previous memo / next-to-do */}
-                  {hasDetail && expanded && (
-                    <div className="mt-2 space-y-1 rounded-lg border border-slate-200/70 bg-white px-2.5 py-2 text-[11px] text-slate-600">
-                      {latestLog?.memo && (
-                        <p>
-                          <span className="font-semibold text-slate-400">
-                            前回（{formatShortDate(latestLog.date)}）:{" "}
-                          </span>
-                          {latestLog.memo}
-                        </p>
-                      )}
-                      {s.nextNote && (
-                        <p>
-                          <span className="font-semibold text-slate-400">
-                            次にやること:{" "}
-                          </span>
-                          {s.nextNote}
-                        </p>
-                      )}
-                    </div>
-                  )}
+                    <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+                  </button>
                 </li>
               );
             })}
@@ -1102,11 +1265,17 @@ export function StudyView({
 
       {/* Recent Logs Card */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-3 flex items-center justify-between gap-2">
           <h2 className="text-sm font-bold text-slate-900">最近のログ</h2>
-          <span className="text-[11px] font-medium text-slate-400 tabular-nums">
-            {logs.length}件
-          </span>
+          {logs.length > 0 && (
+            <button
+              type="button"
+              onClick={() => openLogList("all")}
+              className="text-[11px] font-semibold text-indigo-600 hover:underline"
+            >
+              すべて見る ({logs.length}) →
+            </button>
+          )}
         </div>
 
         {logs.length === 0 ? (
@@ -1115,7 +1284,7 @@ export function StudyView({
           </p>
         ) : (
           <ul className="space-y-2">
-            {logs.slice(0, 30).map((log) => {
+            {logs.slice(0, 5).map((log) => {
               const subject = subjectMap.get(log.subjectId);
               const hasNext = Boolean(log.nextNote);
               const expanded = expandedLogIds.has(log.id);
@@ -1183,6 +1352,8 @@ export function StudyView({
           </ul>
         )}
       </section>
+        </>
+      )}
 
       {/* Full-Screen Focus Mode Overlay (Opt-in, Option A) */}
       {focusMode && activeTimer && (
