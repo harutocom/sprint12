@@ -2,10 +2,13 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
+  ArrowLeft,
   Check,
   ChevronDown,
   ChevronUp,
   Clock,
+  Maximize2,
+  Pause,
   Pencil,
   Play,
   Plus,
@@ -26,7 +29,28 @@ const TIMER_STORAGE_KEY = "sprint12:study-timer:v1";
 
 interface StoredTimer {
   subjectId: number;
-  startedAt: number; // epoch ms
+  startedAt: number | null; // epoch ms when running, null when paused
+  accumulatedMs: number;
+}
+
+interface WakeLockSentinelLike {
+  release: () => Promise<void>;
+}
+
+interface NavigatorWithWakeLock {
+  wakeLock?: {
+    request: (type: "screen") => Promise<WakeLockSentinelLike>;
+  };
+}
+
+function getTimerElapsedSeconds(
+  timer: StoredTimer | null,
+  now = Date.now(),
+): number {
+  if (!timer) return 0;
+  const runningMs =
+    timer.startedAt !== null ? Math.max(0, now - timer.startedAt) : 0;
+  return Math.floor((timer.accumulatedMs + runningMs) / 1000);
 }
 
 interface StudyViewProps {
@@ -62,15 +86,24 @@ function readStoredTimer(): StoredTimer | null {
   try {
     const raw = window.localStorage.getItem(TIMER_STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as StoredTimer;
-    if (
-      typeof parsed?.subjectId === "number" &&
-      typeof parsed?.startedAt === "number" &&
-      parsed.startedAt > 0
-    ) {
-      return parsed;
+    const parsed = JSON.parse(raw) as Partial<StoredTimer>;
+    if (typeof parsed?.subjectId !== "number" || parsed.subjectId <= 0) {
+      return null;
     }
-    return null;
+    const accumulatedMs =
+      typeof parsed.accumulatedMs === "number" &&
+      Number.isFinite(parsed.accumulatedMs) &&
+      parsed.accumulatedMs >= 0
+        ? parsed.accumulatedMs
+        : 0;
+    const startedAt =
+      parsed.startedAt === null
+        ? null
+        : typeof parsed.startedAt === "number" && parsed.startedAt > 0
+          ? parsed.startedAt
+          : null;
+    if (startedAt === null && accumulatedMs === 0) return null;
+    return { subjectId: parsed.subjectId, startedAt, accumulatedMs };
   } catch {
     return null;
   }
@@ -107,6 +140,8 @@ export function StudyView({
   // Timer state (persisted in localStorage)
   const [activeTimer, setActiveTimer] = useState<StoredTimer | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [focusMode, setFocusMode] = useState(false);
+  const [showFocusNextNote, setShowFocusNextNote] = useState(false);
   const [pendingTimerLog, setPendingTimerLog] = useState<{
     subjectId: number;
     minutes: string;
@@ -147,22 +182,71 @@ export function StudyView({
     if (saved) {
       setActiveTimer(saved);
       setSelectedSubjectId(saved.subjectId);
-      setElapsedSeconds(Math.max(0, Math.floor((Date.now() - saved.startedAt) / 1000)));
+      setElapsedSeconds(getTimerElapsedSeconds(saved));
     }
   }, []);
 
   // Tick live timer every second while running
   useEffect(() => {
-    if (!activeTimer) return;
+    if (!activeTimer) {
+      setElapsedSeconds(0);
+      return;
+    }
     const tick = () => {
-      setElapsedSeconds(
-        Math.max(0, Math.floor((Date.now() - activeTimer.startedAt) / 1000)),
-      );
+      setElapsedSeconds(getTimerElapsedSeconds(activeTimer));
     };
     tick();
+    if (activeTimer.startedAt === null) return;
     const id = window.setInterval(tick, 1000);
     return () => window.clearInterval(id);
   }, [activeTimer]);
+
+  // Keep screen awake & allow Escape to exit while Focus Mode is open
+  useEffect(() => {
+    if (!focusMode || !activeTimer) return;
+    let cancelled = false;
+    let sentinel: WakeLockSentinelLike | null = null;
+    const nav = navigator as NavigatorWithWakeLock;
+
+    const acquireWakeLock = async () => {
+      if (!nav.wakeLock || cancelled) return;
+      try {
+        const nextSentinel = await nav.wakeLock.request("screen");
+        if (cancelled) {
+          void nextSentinel.release().catch(() => {});
+        } else {
+          sentinel = nextSentinel;
+        }
+      } catch {
+        // Ignore unsupported environments or rejected wake lock requests
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void acquireWakeLock();
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setFocusMode(false);
+      }
+    };
+
+    void acquireWakeLock();
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("keydown", handleKeyDown);
+      if (sentinel) {
+        void sentinel.release().catch(() => {});
+      }
+    };
+  }, [focusMode, activeTimer]);
 
   // Ensure selectedSubjectId points to a valid active subject
   useEffect(() => {
@@ -217,6 +301,7 @@ export function StudyView({
     const timer: StoredTimer = {
       subjectId: selectedSubjectId,
       startedAt: Date.now(),
+      accumulatedMs: 0,
     };
     writeStoredTimer(timer);
     setActiveTimer(timer);
@@ -225,14 +310,38 @@ export function StudyView({
     setShowTimerNextNote(false);
   }
 
+  function handlePauseTimer() {
+    if (!activeTimer || activeTimer.startedAt === null) return;
+    const now = Date.now();
+    const next: StoredTimer = {
+      subjectId: activeTimer.subjectId,
+      startedAt: null,
+      accumulatedMs:
+        activeTimer.accumulatedMs + Math.max(0, now - activeTimer.startedAt),
+    };
+    writeStoredTimer(next);
+    setActiveTimer(next);
+    setElapsedSeconds(getTimerElapsedSeconds(next, now));
+  }
+
+  function handleResumeTimer() {
+    if (!activeTimer || activeTimer.startedAt !== null) return;
+    const next: StoredTimer = {
+      subjectId: activeTimer.subjectId,
+      startedAt: Date.now(),
+      accumulatedMs: activeTimer.accumulatedMs,
+    };
+    writeStoredTimer(next);
+    setActiveTimer(next);
+  }
+
   function handleStopTimer() {
     if (!activeTimer) return;
-    const elapsed = Math.max(
-      0,
-      Math.floor((Date.now() - activeTimer.startedAt) / 1000),
-    );
+    const elapsed = getTimerElapsedSeconds(activeTimer);
     const suggestedMinutes = Math.max(1, Math.round(elapsed / 60));
     writeStoredTimer(null);
+    setFocusMode(false);
+    setShowFocusNextNote(false);
     setPendingTimerLog({
       subjectId: activeTimer.subjectId,
       minutes: String(suggestedMinutes),
@@ -246,6 +355,8 @@ export function StudyView({
 
   function handleDiscardTimer() {
     writeStoredTimer(null);
+    setFocusMode(false);
+    setShowFocusNextNote(false);
     setActiveTimer(null);
     setElapsedSeconds(0);
     setPendingTimerLog(null);
@@ -426,12 +537,18 @@ export function StudyView({
             </button>
           </div>
 
-          {activeTimer && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-indigo-700">
-              <span className="h-2 w-2 animate-pulse rounded-full bg-indigo-600" />
-              <span>計測中</span>
-            </span>
-          )}
+          {activeTimer &&
+            (activeTimer.startedAt !== null ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-indigo-700">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-indigo-600" />
+                <span>計測中</span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700">
+                <span className="h-2 w-2 rounded-full bg-amber-500" />
+                <span>一時停止中</span>
+              </span>
+            ))}
         </div>
 
         {persistedSubjects.length === 0 ? (
@@ -584,10 +701,13 @@ export function StudyView({
                     </p>
                     {activeTimer && timerSubject && (
                       <p className="text-xs font-medium text-slate-500">
-                        {timerSubject.title} を計測中（タブを閉じても継続）
+                        {timerSubject.title}{" "}
+                        {activeTimer.startedAt !== null
+                          ? "を計測中（タブを閉じても継続）"
+                          : "を一時停止中"}
                       </p>
                     )}
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center justify-center gap-2 px-3">
                       {!activeTimer ? (
                         <button
                           type="button"
@@ -599,13 +719,43 @@ export function StudyView({
                         </button>
                       ) : (
                         <>
+                          {activeTimer.startedAt !== null ? (
+                            <button
+                              type="button"
+                              onClick={handlePauseTimer}
+                              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-800 transition hover:bg-slate-100 active:scale-95"
+                            >
+                              <Pause className="h-4 w-4" />
+                              <span>一時停止</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={handleResumeTimer}
+                              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 text-sm font-bold text-white transition hover:bg-indigo-700 active:scale-95"
+                            >
+                              <Play className="h-4 w-4 fill-current" />
+                              <span>再開</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={handleStopTimer}
-                            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-slate-900 px-5 text-sm font-bold text-white transition hover:bg-slate-800 active:scale-95"
+                            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-slate-900 px-4 text-sm font-bold text-white transition hover:bg-slate-800 active:scale-95"
                           >
                             <Square className="h-3.5 w-3.5 fill-current" />
                             <span>終了して記録</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFocusMode(true);
+                              setShowFocusNextNote(false);
+                            }}
+                            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100 active:scale-95"
+                          >
+                            <Maximize2 className="h-3.5 w-3.5" />
+                            <span>集中画面</span>
                           </button>
                           <button
                             type="button"
@@ -1033,6 +1183,108 @@ export function StudyView({
           </ul>
         )}
       </section>
+
+      {/* Full-Screen Focus Mode Overlay (Opt-in, Option A) */}
+      {focusMode && activeTimer && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="集中タイマー"
+          className="fixed inset-0 z-50 flex flex-col justify-between bg-slate-950 px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] text-white"
+        >
+          {/* Top Bar */}
+          <div className="flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => setFocusMode(false)}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-white/10 px-3.5 text-xs font-semibold text-slate-200 transition hover:bg-white/15 active:scale-95"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>通常画面へ</span>
+            </button>
+
+            {activeTimer.startedAt !== null ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-500/20 px-3 py-1 text-[11px] font-bold text-indigo-300">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-indigo-400" />
+                <span>計測中</span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/20 px-3 py-1 text-[11px] font-bold text-amber-300">
+                <span className="h-2 w-2 rounded-full bg-amber-400" />
+                <span>一時停止中</span>
+              </span>
+            )}
+          </div>
+
+          {/* Center Clock & Controls */}
+          <div className="flex flex-col items-center gap-6 text-center">
+            <p className="text-base font-bold tracking-wide text-slate-300 sm:text-lg">
+              {timerSubject?.title ?? "勉強中"}
+            </p>
+            <p className="font-mono text-6xl font-bold tracking-tight tabular-nums text-white sm:text-7xl">
+              {formatTimerClock(elapsedSeconds)}
+            </p>
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
+              {activeTimer.startedAt !== null ? (
+                <button
+                  type="button"
+                  onClick={handlePauseTimer}
+                  className="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-white/10 px-6 text-sm font-bold text-white transition hover:bg-white/20 active:scale-95"
+                >
+                  <Pause className="h-4 w-4" />
+                  <span>一時停止</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleResumeTimer}
+                  className="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-indigo-500 px-6 text-sm font-bold text-white transition hover:bg-indigo-400 active:scale-95"
+                >
+                  <Play className="h-4 w-4 fill-current" />
+                  <span>再開</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleStopTimer}
+                className="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-white px-6 text-sm font-bold text-slate-950 transition hover:bg-slate-200 active:scale-95"
+              >
+                <Square className="h-3.5 w-3.5 fill-current" />
+                <span>終了して記録</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Bottom Quiet Next-Note Toggle */}
+          <div className="flex min-h-12 flex-col items-center justify-end gap-2 text-center">
+            {timerSubject?.nextNote && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowFocusNextNote((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-400 transition hover:bg-white/5 hover:text-slate-200"
+                >
+                  <span>
+                    {showFocusNextNote
+                      ? "次にやることを閉じる"
+                      : "次にやることを見る"}
+                  </span>
+                  {showFocusNextNote ? (
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  )}
+                </button>
+                {showFocusNextNote && (
+                  <p className="max-w-md rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs leading-relaxed text-slate-300">
+                    {timerSubject.nextNote}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
