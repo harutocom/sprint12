@@ -4,11 +4,14 @@ import { useState } from "react";
 import {
   Bell,
   Calendar,
+  Check,
   CheckCircle2,
   Circle,
+  Pencil,
   Plus,
   Repeat,
   Trash2,
+  X,
 } from "lucide-react";
 import { formatShortDate } from "@/lib/dates";
 import { sortTasks } from "@/lib/state-cache";
@@ -69,6 +72,7 @@ interface TasksViewProps {
   onUpdateTask: (
     taskId: number,
     payload: Partial<{
+      title: string;
       priority: TaskPriority;
       dueDate: string | null;
       dueHour: number | null;
@@ -97,6 +101,54 @@ export function TasksView({
   const [repeatRule, setRepeatRule] = useState<TaskRepeatRule>("none");
   const [remindOffset, setRemindOffset] = useState<string>("");
   const [adding, setAdding] = useState(false);
+
+  const [editingTaskId, setEditingTaskId] = useState<number | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editPriority, setEditPriority] = useState<TaskPriority>("medium");
+  const [editDueDate, setEditDueDate] = useState("");
+  const [editDueHour, setEditDueHour] = useState("");
+  const [editRepeatRule, setEditRepeatRule] = useState<TaskRepeatRule>("none");
+  const [editRemindOffset, setEditRemindOffset] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  function startEdit(task: TaskDto) {
+    setEditingTaskId(task.id);
+    setEditTitle(task.title);
+    setEditPriority(task.priority);
+    setEditDueDate(task.dueDate ?? "");
+    setEditDueHour(task.dueHour !== null ? String(task.dueHour) : "");
+    setEditRepeatRule(task.repeatRule);
+    setEditRemindOffset(
+      task.remindOffsetHours !== null ? String(task.remindOffsetHours) : "",
+    );
+  }
+
+  function cancelEdit() {
+    setEditingTaskId(null);
+  }
+
+  async function handleSaveEdit(e: React.FormEvent, taskId: number) {
+    e.preventDefault();
+    const trimmed = editTitle.trim();
+    if (!trimmed) return;
+    setSavingEdit(true);
+    try {
+      await onUpdateTask(taskId, {
+        title: trimmed,
+        priority: editPriority,
+        dueDate: editDueDate || null,
+        dueHour: editDueDate && editDueHour !== "" ? Number(editDueHour) : null,
+        repeatRule: editRepeatRule,
+        remindOffsetHours:
+          editDueDate && editRemindOffset !== ""
+            ? Number(editRemindOffset)
+            : null,
+      });
+      setEditingTaskId(null);
+    } finally {
+      setSavingEdit(false);
+    }
+  }
 
   const sorted = sortTasks(tasks);
   const filtered = sorted.filter((t) => {
@@ -311,21 +363,190 @@ export function TasksView({
               const isOverdue = Boolean(
                 !task.completed && task.dueDate && task.dueDate < today,
               );
+              const hasDetails = Boolean(
+                task.dueDate ||
+                  task.repeatRule !== "none" ||
+                  task.remindOffsetHours !== null,
+              );
+
+              if (editingTaskId === task.id) {
+                return (
+                  <li
+                    key={task.id}
+                    className="rounded-xl border border-indigo-200 bg-indigo-50/30 p-3"
+                  >
+                    <form
+                      onSubmit={(e) => void handleSaveEdit(e, task.id)}
+                      className="space-y-3"
+                    >
+                      <input
+                        type="text"
+                        value={editTitle}
+                        onChange={(e) => setEditTitle(e.target.value)}
+                        placeholder="タスク名..."
+                        autoFocus
+                        className="min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                      />
+
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] font-semibold text-slate-500">
+                          優先:
+                        </span>
+                        {(["high", "medium", "low"] as const).map((p) => {
+                          const active = editPriority === p;
+                          return (
+                            <button
+                              key={p}
+                              type="button"
+                              onClick={() => setEditPriority(p)}
+                              className={`rounded-lg px-2.5 py-1 text-xs font-bold ring-1 transition ${
+                                active
+                                  ? `${PRIORITY_META[p].cls} ring-2`
+                                  : "bg-white text-slate-500 ring-slate-200 hover:bg-slate-50"
+                              }`}
+                            >
+                              {PRIORITY_META[p].label}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="grid gap-2.5 rounded-xl bg-white/80 p-3 sm:grid-cols-2 lg:grid-cols-4">
+                        <div className="min-w-0">
+                          <label className="block text-[11px] font-semibold text-slate-600">
+                            期限日
+                          </label>
+                          <input
+                            type="date"
+                            value={editDueDate}
+                            onChange={(e) => {
+                              const next = e.target.value;
+                              setEditDueDate(next);
+                              if (!next) {
+                                setEditDueHour("");
+                                setEditRemindOffset("");
+                              }
+                            }}
+                            className="mt-1 box-border block w-full min-w-0 max-w-full appearance-none rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-500"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600">
+                            時刻（1時間単位）
+                          </label>
+                          <select
+                            value={editDueHour}
+                            disabled={!editDueDate}
+                            onChange={(e) => setEditDueHour(e.target.value)}
+                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none disabled:opacity-50"
+                          >
+                            <option value="">指定なし（9時基準）</option>
+                            {HOURS.map((h) => (
+                              <option key={h} value={String(h)}>
+                                {String(h).padStart(2, "0")}:00
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600">
+                            繰り返し
+                          </label>
+                          <select
+                            value={editRepeatRule}
+                            onChange={(e) =>
+                              setEditRepeatRule(
+                                e.target.value as TaskRepeatRule,
+                              )
+                            }
+                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none"
+                          >
+                            {(
+                              ["none", "daily", "weekly", "monthly"] as const
+                            ).map((r) => (
+                              <option key={r} value={r}>
+                                {REPEAT_LABELS[r]}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600">
+                            事前リマインド
+                          </label>
+                          <select
+                            value={editRemindOffset}
+                            disabled={!editDueDate}
+                            onChange={(e) =>
+                              setEditRemindOffset(e.target.value)
+                            }
+                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none disabled:opacity-50"
+                          >
+                            {REMIND_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={cancelEdit}
+                          disabled={savingEdit}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                          <span>キャンセル</span>
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={savingEdit || !editTitle.trim()}
+                          className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          <span>保存</span>
+                        </button>
+                      </div>
+                    </form>
+                  </li>
+                );
+              }
+
               return (
                 <li
                   key={task.id}
                   className="rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2.5"
                 >
-                  <div className="flex items-start gap-2">
+                  <div
+                    className={`flex gap-2 ${
+                      hasDetails ? "items-start" : "items-center"
+                    }`}
+                  >
                     <button
                       type="button"
                       onClick={() => void onToggleTask(task)}
-                      className="flex min-h-9 flex-1 items-start gap-2.5 pt-0.5 text-left transition active:scale-[0.98]"
+                      className={`flex min-h-9 flex-1 gap-2.5 text-left transition active:scale-[0.98] ${
+                        hasDetails ? "items-start pt-0.5" : "items-center"
+                      }`}
                     >
                       {task.completed ? (
-                        <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+                        <CheckCircle2
+                          className={`h-5 w-5 shrink-0 text-emerald-600 ${
+                            hasDetails ? "mt-0.5" : ""
+                          }`}
+                        />
                       ) : (
-                        <Circle className="mt-0.5 h-5 w-5 shrink-0 text-slate-400" />
+                        <Circle
+                          className={`h-5 w-5 shrink-0 text-slate-400 ${
+                            hasDetails ? "mt-0.5" : ""
+                          }`}
+                        />
                       )}
                       <div className="min-w-0 flex-1">
                         <p
@@ -337,35 +558,37 @@ export function TasksView({
                         >
                           {task.title}
                         </p>
-                        <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-                          {task.dueDate && (
-                            <span
-                              className={`inline-flex items-center gap-1 font-medium ${
-                                isOverdue ? "text-rose-600" : ""
-                              }`}
-                            >
-                              <Calendar className="h-3 w-3" />
-                              {formatShortDate(task.dueDate)}
-                              {task.dueHour !== null
-                                ? ` ${String(task.dueHour).padStart(2, "0")}:00`
-                                : ""}
-                            </span>
-                          )}
-                          {task.repeatRule !== "none" && (
-                            <span className="inline-flex items-center gap-0.5 text-indigo-600">
-                              <Repeat className="h-3 w-3" />
-                              {REPEAT_LABELS[task.repeatRule]}
-                            </span>
-                          )}
-                          {task.remindOffsetHours !== null && (
-                            <span className="inline-flex items-center gap-0.5 text-slate-500">
-                              <Bell className="h-3 w-3" />
-                              {task.remindOffsetHours === 0
-                                ? "同時刻"
-                                : `${task.remindOffsetHours}h前`}
-                            </span>
-                          )}
-                        </div>
+                        {hasDetails && (
+                          <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                            {task.dueDate && (
+                              <span
+                                className={`inline-flex items-center gap-1 font-medium ${
+                                  isOverdue ? "text-rose-600" : ""
+                                }`}
+                              >
+                                <Calendar className="h-3 w-3" />
+                                {formatShortDate(task.dueDate)}
+                                {task.dueHour !== null
+                                  ? ` ${String(task.dueHour).padStart(2, "0")}:00`
+                                  : ""}
+                              </span>
+                            )}
+                            {task.repeatRule !== "none" && (
+                              <span className="inline-flex items-center gap-0.5 text-indigo-600">
+                                <Repeat className="h-3 w-3" />
+                                {REPEAT_LABELS[task.repeatRule]}
+                              </span>
+                            )}
+                            {task.remindOffsetHours !== null && (
+                              <span className="inline-flex items-center gap-0.5 text-slate-500">
+                                <Bell className="h-3 w-3" />
+                                {task.remindOffsetHours === 0
+                                  ? "同時刻"
+                                  : `${task.remindOffsetHours}h前`}
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </button>
 
@@ -378,6 +601,16 @@ export function TasksView({
                       className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-bold ring-1 transition active:scale-95 ${pMeta.cls}`}
                     >
                       {pMeta.label}
+                    </button>
+
+                    <button
+                      type="button"
+                      aria-label="編集"
+                      disabled={task.id < 0}
+                      onClick={() => startEdit(task)}
+                      className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 disabled:opacity-30"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
                     </button>
 
                     <button

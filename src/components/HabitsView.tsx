@@ -100,6 +100,12 @@ export function HabitsView({
     currentWeekDates,
   );
 
+  const persistedHabitIds = habits
+    .filter((h) => h.id > 0)
+    .map((h) => h.id)
+    .join(",");
+  const completedLogCount = habitLogs.filter((l) => l.completed).length;
+
   useEffect(() => {
     let cancelled = false;
     async function loadHistory() {
@@ -117,7 +123,7 @@ export function HabitsView({
     return () => {
       cancelled = true;
     };
-  }, [habitLogs.length, habits.length]);
+  }, [persistedHabitIds, completedLogCount]);
 
   async function moveInList(list: HabitDto[], index: number, delta: -1 | 1) {
     const target = index + delta;
@@ -316,9 +322,9 @@ export function HabitsView({
                             </span>
                           </button>
 
-                          {totalMap.has(h.id) && (
+                          {h.id > 0 && (
                             <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 tabular-nums">
-                              累計{totalMap.get(h.id)}
+                              累計{totalMap.get(h.id) ?? 0}
                             </span>
                           )}
 
@@ -467,9 +473,9 @@ export function HabitsView({
                           )}
                         </button>
 
-                        {totalMap.has(h.id) && (
+                        {h.id > 0 && (
                           <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 tabular-nums">
-                            累計{totalMap.get(h.id)}
+                            累計{totalMap.get(h.id) ?? 0}
                           </span>
                         )}
 
