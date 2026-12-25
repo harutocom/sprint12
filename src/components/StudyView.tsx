@@ -464,7 +464,7 @@ export function StudyView({
   return (
     <div className="space-y-4">
       {showLogList ? (
-        <>
+        <div className="mx-auto max-w-3xl space-y-4">
           {/* Log List Header */}
           <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -586,7 +586,7 @@ export function StudyView({
               </ul>
             )}
           </section>
-        </>
+        </div>
       ) : (
         <>
           {/* Weekly Study Progress Header */}
@@ -619,7 +619,10 @@ export function StudyView({
         </div>
       </section>
 
-      {/* Timer / Manual Input Card */}
+      {/* Timer / Manual Input Card + Right Column */}
+      <div className="grid items-start gap-4 lg:grid-cols-12">
+        <div className="lg:sticky lg:top-6 lg:col-span-6">
+          {/* Timer / Manual Input Card */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex rounded-xl bg-slate-200/70 p-1">
@@ -991,7 +994,9 @@ export function StudyView({
           </div>
         )}
       </section>
+        </div>
 
+        <div className="space-y-4 lg:col-span-6">
       {/* Subjects List Card */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="mb-3 flex items-center justify-between gap-2">
@@ -1332,6 +1337,8 @@ export function StudyView({
           </ul>
         )}
       </section>
+        </div>
+      </div>
         </>
       )}
 

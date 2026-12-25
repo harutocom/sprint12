@@ -146,7 +146,7 @@ export function SprintApp() {
   return (
     <div className="min-h-dvh md:flex">
       {/* PC Left Sidebar */}
-      <aside className="hidden w-60 shrink-0 flex-col border-r border-slate-200 bg-white px-4 py-5 md:flex">
+      <aside className="sticky top-0 hidden h-dvh shrink-0 flex-col overflow-y-auto border-r border-slate-200 bg-white px-3.5 py-5 md:flex md:w-52 lg:w-60 lg:px-4">
         <div className="mb-4 flex items-center gap-2.5 px-1">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-xs font-bold text-white">
             12
@@ -250,7 +250,7 @@ export function SprintApp() {
           </button>
         </header>
 
-        <div className="mx-auto max-w-5xl px-3.5 py-3.5 sm:px-6 sm:py-6">
+        <div className="mx-auto max-w-6xl px-3.5 py-3.5 sm:px-6 sm:py-6">
           {tab === "today" && (
             <TodayView
               cycle={state.cycle}

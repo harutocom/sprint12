@@ -182,7 +182,7 @@ export function TasksView({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="mx-auto max-w-3xl space-y-4">
       {/* Add Task Form */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <form onSubmit={handleSubmit} className="space-y-3">

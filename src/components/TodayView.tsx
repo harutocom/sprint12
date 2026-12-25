@@ -435,7 +435,7 @@ export function TodayView({
       )}
 
       {/* Main Content Area: 1 pane on mobile, 2 columns on PC */}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 md:grid-cols-2">
         {/* Selected Active Pane */}
         {pane === "tactics" && (
           <section className="flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -454,7 +454,7 @@ export function TodayView({
                 今日に割り当てられた戦術はまだありません。
               </div>
             ) : (
-              <ul className="max-h-[42dvh] space-y-1.5 overflow-y-auto pr-0.5 lg:max-h-none">
+              <ul className="max-h-[42dvh] space-y-1.5 overflow-y-auto pr-0.5 md:max-h-none">
                 {todayTactics.map((tactic) => {
                   const isMoving = movingId === tactic.id;
                   return (
@@ -604,7 +604,7 @@ export function TodayView({
               }
 
               return (
-                <ul className="max-h-[45dvh] space-y-1.5 overflow-y-auto pr-0.5 lg:max-h-none">
+                <ul className="max-h-[45dvh] space-y-1.5 overflow-y-auto pr-0.5 md:max-h-none">
                   {list.map((h, idx) => {
                     const done = isHabitCompleted(habitLogs, h.id, targetDate);
                     return (
@@ -740,7 +740,7 @@ export function TodayView({
                 未完了の優先タスクはありません。
               </div>
             ) : (
-              <ul className="max-h-[42dvh] space-y-1.5 overflow-y-auto pr-0.5 lg:max-h-none">
+              <ul className="max-h-[42dvh] space-y-1.5 overflow-y-auto pr-0.5 md:max-h-none">
                 {cockpitTasks.map((task) => (
                   <li key={task.id}>
                     <button
@@ -883,12 +883,12 @@ export function TodayView({
         )}
 
         {pane === "journal" && (
-          <div className="lg:col-span-2">{renderJournalCard()}</div>
+          <div className="md:col-span-2">{renderJournalCard()}</div>
         )}
 
-        {/* On PC, always keep Journal side-by-side when another pane is selected */}
+        {/* On PC/tablet landscape, always keep Journal side-by-side when another pane is selected */}
         {pane !== "journal" && (
-          <div className="hidden lg:block">{renderJournalCard()}</div>
+          <div className="hidden md:block">{renderJournalCard()}</div>
         )}
       </div>
     </div>

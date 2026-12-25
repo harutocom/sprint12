@@ -154,7 +154,7 @@ export function WamView({
       </section>
 
       {/* 2. Weekly Journals + Review Form */}
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-5 md:grid-cols-2">
         {/* Selected Week's Journals */}
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="mb-3 flex items-center gap-2">
