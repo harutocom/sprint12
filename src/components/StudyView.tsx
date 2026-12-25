@@ -498,7 +498,7 @@ export function StudyView({
                   <span>戻る</span>
                 </button>
                 <h1 className="text-sm font-bold text-slate-900">
-                  勉強ログ一覧
+                  学習ログ一覧
                 </h1>
               </div>
               <span className="text-xs font-semibold text-slate-500 tabular-nums">
@@ -553,7 +553,7 @@ export function StudyView({
           <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             {filteredLogs.length === 0 ? (
               <p className="py-8 text-center text-xs text-slate-400">
-                該当する勉強ログはありません
+                該当する学習ログはありません
               </p>
             ) : (
               <ul className="space-y-2">
@@ -613,7 +613,7 @@ export function StudyView({
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
-            <p className="text-sm font-bold text-slate-900">今週の勉強時間</p>
+            <p className="text-sm font-bold text-slate-900">今週の学習時間</p>
             <p className="mt-0.5 text-[11px] text-slate-500">
               今日: {formatMinutes(todayMinutes)}
             </p>
@@ -685,7 +685,7 @@ export function StudyView({
 
         {persistedSubjects.length === 0 ? (
           <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 py-6 text-center text-xs text-slate-500">
-            まず下の「科目管理」から勉強する科目を1つ追加してください。
+            まず下の「科目管理」から学習する科目を1つ追加してください。
           </p>
         ) : (
           <div className="space-y-3">
@@ -1282,7 +1282,7 @@ export function StudyView({
 
         {logs.length === 0 ? (
           <p className="py-6 text-center text-xs text-slate-400">
-            まだ勉強ログがありません
+            まだ学習ログがありません
           </p>
         ) : (
           <ul className="space-y-2">
@@ -1392,7 +1392,7 @@ export function StudyView({
           {/* Center Clock & Controls */}
           <div className="flex flex-col items-center gap-6 text-center">
             <p className="text-base font-bold tracking-wide text-slate-300 sm:text-lg">
-              {timerSubject?.title ?? "勉強中"}
+              {timerSubject?.title ?? "学習中"}
             </p>
             <p className="font-mono text-6xl font-bold tracking-tight tabular-nums text-white sm:text-7xl">
               {formatTimerClock(elapsedSeconds)}

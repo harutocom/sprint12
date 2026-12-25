@@ -1353,7 +1353,7 @@ export function useSprintState() {
         writeStateCache(nextState);
         return nextState;
       });
-      showErrorToast("勉強ログの保存に失敗しました");
+      showErrorToast("学習ログの保存に失敗しました");
     }
   }
 
@@ -1395,7 +1395,7 @@ export function useSprintState() {
         writeStateCache(nextState);
         return nextState;
       });
-      showErrorToast("勉強ログの削除に失敗しました");
+      showErrorToast("学習ログの削除に失敗しました");
     }
   }
 

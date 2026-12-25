@@ -34,7 +34,7 @@ const NAV_ITEMS: {
   { key: "today", label: "今日", icon: CheckCircle2 },
   { key: "twelve", label: "12週", icon: CalendarDays },
   { key: "tasks", label: "タスク", icon: ListTodo },
-  { key: "study", label: "勉強", icon: BookOpen },
+  { key: "study", label: "学習", icon: BookOpen },
   { key: "habits", label: "習慣", icon: Repeat },
 ];
 

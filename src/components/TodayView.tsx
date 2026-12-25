@@ -291,7 +291,7 @@ export function TodayView({
     },
     {
       key: "study",
-      label: "勉強",
+      label: "学習",
       value: formatMinutesCompact(todayStudyMinutes),
       sub:
         studyWeekStats.goalMinutes > 0
@@ -809,7 +809,7 @@ export function TodayView({
           <section className="flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <div className="mb-2.5 flex items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-slate-900">
-                勉強（今日・今週）
+                学習（今日・今週）
               </h2>
               <button
                 type="button"
@@ -851,7 +851,7 @@ export function TodayView({
             <div className="mt-3 flex-1">
               {recentStudyLogs.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-5 text-center text-xs text-slate-500">
-                  まだ勉強ログがありません。
+                  まだ学習ログがありません。
                 </div>
               ) : (
                 <ul className="space-y-1.5">
@@ -889,7 +889,7 @@ export function TodayView({
               onClick={onOpenStudyTab}
               className="mt-3 inline-flex min-h-10 w-full items-center justify-center rounded-xl bg-slate-900 px-4 text-xs font-bold text-white transition hover:bg-slate-800 active:scale-[0.98]"
             >
-              勉強タブでタイマー・記録を開く →
+              学習タブでタイマー・記録を開く →
             </button>
           </section>
         )}
