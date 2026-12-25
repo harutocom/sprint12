@@ -18,26 +18,36 @@ export function LifeSettingsModal({
   onSave,
 }: LifeSettingsModalProps) {
   const [birthDate, setBirthDate] = useState(settings.birthDate ?? "");
-  const [expectancy, setExpectancy] = useState(settings.lifeExpectancyYears);
+  const [expectancy, setExpectancy] = useState(
+    String(settings.lifeExpectancyYears),
+  );
   const [showSeconds, setShowSeconds] = useState(settings.showSeconds);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     setBirthDate(settings.birthDate ?? "");
-    setExpectancy(settings.lifeExpectancyYears);
+    setExpectancy(String(settings.lifeExpectancyYears));
     setShowSeconds(settings.showSeconds);
   }, [open, settings]);
 
   if (!open) return null;
 
+  function clampExpectancy(raw: string): number {
+    const parsed = Math.round(Number(raw));
+    if (!Number.isFinite(parsed) || parsed <= 0) return 80;
+    return Math.max(30, Math.min(120, parsed));
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    const clamped = clampExpectancy(expectancy);
+    setExpectancy(String(clamped));
     setSaving(true);
     try {
       const ok = await onSave({
         birthDate: birthDate.trim() || null,
-        lifeExpectancyYears: expectancy,
+        lifeExpectancyYears: clamped,
         showSeconds,
       });
       if (ok) onClose();
@@ -48,7 +58,7 @@ export function LifeSettingsModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-0 sm:items-center sm:p-4">
-      <div className="w-full max-w-sm rounded-t-2xl border border-slate-200 bg-white p-5 shadow-xl sm:rounded-2xl sm:p-6">
+      <div className="w-full max-w-sm overflow-hidden rounded-t-2xl border border-slate-200 bg-white p-5 shadow-xl sm:rounded-2xl sm:p-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Hourglass className="h-5 w-5 text-indigo-600" />
@@ -67,7 +77,7 @@ export function LifeSettingsModal({
         </div>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          <div>
+          <div className="min-w-0">
             <label className="block text-xs font-semibold text-slate-700">
               生年月日
             </label>
@@ -75,7 +85,7 @@ export function LifeSettingsModal({
               type="date"
               value={birthDate}
               onChange={(e) => setBirthDate(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+              className="mt-1 box-border block w-full min-w-0 max-w-full appearance-none rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
             />
           </div>
 
@@ -85,14 +95,12 @@ export function LifeSettingsModal({
             </label>
             <input
               type="number"
+              inputMode="numeric"
               min={30}
               max={120}
               value={expectancy}
-              onChange={(e) =>
-                setExpectancy(
-                  Math.max(30, Math.min(120, Number(e.target.value) || 80)),
-                )
-              }
+              onChange={(e) => setExpectancy(e.target.value)}
+              onBlur={() => setExpectancy(String(clampExpectancy(expectancy)))}
               className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 tabular-nums outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
             />
             <p className="mt-1 text-[11px] text-slate-400">
