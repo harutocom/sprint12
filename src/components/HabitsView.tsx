@@ -4,13 +4,17 @@ import { useEffect, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
+  Check,
   CheckCircle2,
   Circle,
   Dumbbell,
   History,
+  Pencil,
   Plus,
   Repeat,
+  Settings,
   Trash2,
+  X,
 } from "lucide-react";
 import { addDays, DAY_LABELS, formatShortDate, getMondayOfWeek } from "@/lib/dates";
 import {
@@ -66,6 +70,9 @@ export function HabitsView({
 }: HabitsViewProps) {
   const [subTab, setSubTab] = useState<SubTab>("routine");
   const [checkDay, setCheckDay] = useState<"today" | "yesterday">("today");
+  const [managing, setManaging] = useState(false);
+  const [editingHabitId, setEditingHabitId] = useState<number | null>(null);
+  const [editTitle, setEditTitle] = useState("");
 
   const [newRoutineKind, setNewRoutineKind] = useState<"morning" | "evening">(
     "morning",
@@ -92,6 +99,10 @@ export function HabitsView({
   const morningHabits = habits.filter((h) => h.kind === "morning");
   const eveningHabits = habits.filter((h) => h.kind === "evening");
   const trainingHabits = habits.filter((h) => h.kind === "training");
+  const scheduledTrainingHabits = trainingHabits.filter((h) =>
+    isHabitScheduledOnDay(h, targetDow),
+  );
+  const hasAnyRoutine = morningHabits.length > 0 || eveningHabits.length > 0;
 
   const routineStats = computeDayRoutineStats(habits, habitLogs, targetDate);
   const trainingStats = computeWeekTrainingStats(
@@ -168,6 +179,23 @@ export function HabitsView({
     void onAddHabit("training", title, days);
   }
 
+  function startEditHabit(h: HabitDto) {
+    setEditingHabitId(h.id);
+    setEditTitle(h.title);
+  }
+
+  function cancelEditHabit() {
+    setEditingHabitId(null);
+  }
+
+  function handleSaveHabitTitle(e: React.FormEvent, habitId: number) {
+    e.preventDefault();
+    const trimmed = editTitle.trim();
+    if (!trimmed) return;
+    setEditingHabitId(null);
+    void onUpdateHabit(habitId, { title: trimmed });
+  }
+
   const totalMap = new Map(
     (history?.totals ?? []).map((t) => [t.habitId, t.completedCount]),
   );
@@ -179,7 +207,11 @@ export function HabitsView({
         <div className="inline-flex rounded-xl bg-slate-200/70 p-1">
           <button
             type="button"
-            onClick={() => setSubTab("routine")}
+            onClick={() => {
+              setSubTab("routine");
+              setManaging(false);
+              setEditingHabitId(null);
+            }}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition active:scale-95 ${
               subTab === "routine"
                 ? "bg-white text-slate-900 shadow-sm"
@@ -191,7 +223,11 @@ export function HabitsView({
           </button>
           <button
             type="button"
-            onClick={() => setSubTab("training")}
+            onClick={() => {
+              setSubTab("training");
+              setManaging(false);
+              setEditingHabitId(null);
+            }}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition active:scale-95 ${
               subTab === "training"
                 ? "bg-white text-slate-900 shadow-sm"
@@ -203,28 +239,55 @@ export function HabitsView({
           </button>
         </div>
 
-        <div className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5 text-xs font-semibold">
+        <div className="flex items-center gap-2">
+          <div className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5 text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => setCheckDay("today")}
+              className={`rounded-lg px-2.5 py-1 transition ${
+                checkDay === "today"
+                  ? "bg-slate-900 text-white"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              今日 ({formatShortDate(today)})
+            </button>
+            <button
+              type="button"
+              onClick={() => setCheckDay("yesterday")}
+              className={`rounded-lg px-2.5 py-1 transition ${
+                checkDay === "yesterday"
+                  ? "bg-amber-600 text-white"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              昨日
+            </button>
+          </div>
+
           <button
             type="button"
-            onClick={() => setCheckDay("today")}
-            className={`rounded-lg px-2.5 py-1 transition ${
-              checkDay === "today"
+            onClick={() => {
+              setManaging((prev) => {
+                const next = !prev;
+                if (!next) setEditingHabitId(null);
+                return next;
+              });
+            }}
+            className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition active:scale-95 ${
+              managing
                 ? "bg-slate-900 text-white"
-                : "text-slate-600 hover:text-slate-900"
+                : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
             }`}
           >
-            今日 ({formatShortDate(today)})
-          </button>
-          <button
-            type="button"
-            onClick={() => setCheckDay("yesterday")}
-            className={`rounded-lg px-2.5 py-1 transition ${
-              checkDay === "yesterday"
-                ? "bg-amber-600 text-white"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            昨日
+            {managing ? (
+              <span>完了</span>
+            ) : (
+              <>
+                <Settings className="h-3.5 w-3.5" />
+                <span>管理</span>
+              </>
+            )}
           </button>
         </div>
       </div>
@@ -297,10 +360,108 @@ export function HabitsView({
                         h.id,
                         targetDate,
                       );
+
+                      if (managing && editingHabitId === h.id) {
+                        return (
+                          <li
+                            key={h.id}
+                            className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-2.5"
+                          >
+                            <form
+                              onSubmit={(e) => handleSaveHabitTitle(e, h.id)}
+                              className="flex items-center gap-2"
+                            >
+                              <input
+                                type="text"
+                                value={editTitle}
+                                onChange={(e) => setEditTitle(e.target.value)}
+                                autoFocus
+                                className="min-h-9 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 text-sm text-slate-900 outline-none focus:border-indigo-500"
+                              />
+                              <button
+                                type="submit"
+                                disabled={!editTitle.trim()}
+                                aria-label="保存"
+                                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-40"
+                              >
+                                <Check className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={cancelEditHabit}
+                                aria-label="キャンセル"
+                                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                              >
+                                <X className="h-4 w-4" />
+                              </button>
+                            </form>
+                          </li>
+                        );
+                      }
+
+                      if (managing) {
+                        return (
+                          <li
+                            key={h.id}
+                            className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 py-2"
+                          >
+                            <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-900">
+                              {idx + 1}. {h.title}
+                            </span>
+
+                            {h.id > 0 && (
+                              <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 tabular-nums">
+                                累計{totalMap.get(h.id) ?? 0}
+                              </span>
+                            )}
+
+                            <button
+                              type="button"
+                              aria-label="編集"
+                              disabled={h.id < 0}
+                              onClick={() => startEditHabit(h)}
+                              className="rounded p-1 text-slate-500 hover:bg-slate-200 hover:text-slate-800 disabled:opacity-30"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="上へ"
+                              disabled={idx === 0}
+                              onClick={() =>
+                                void moveInList(group.list, idx, -1)
+                              }
+                              className="rounded p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700 disabled:opacity-30"
+                            >
+                              <ArrowUp className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="下へ"
+                              disabled={idx === group.list.length - 1}
+                              onClick={() =>
+                                void moveInList(group.list, idx, 1)
+                              }
+                              className="rounded p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700 disabled:opacity-30"
+                            >
+                              <ArrowDown className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="削除"
+                              onClick={() => void onDeleteHabit(h.id)}
+                              className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </li>
+                        );
+                      }
+
                       return (
                         <li
                           key={h.id}
-                          className="flex items-center gap-1.5 rounded-xl border border-slate-100 bg-slate-50/70 px-2.5 py-2"
+                          className="flex items-center gap-2 rounded-xl border border-slate-100 bg-slate-50/70 px-2.5 py-2"
                         >
                           <button
                             type="button"
@@ -330,33 +491,6 @@ export function HabitsView({
                               累計{totalMap.get(h.id) ?? 0}
                             </span>
                           )}
-
-                          <button
-                            type="button"
-                            aria-label="上へ"
-                            disabled={idx === 0}
-                            onClick={() => void moveInList(group.list, idx, -1)}
-                            className="rounded p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700 disabled:opacity-30"
-                          >
-                            <ArrowUp className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label="下へ"
-                            disabled={idx === group.list.length - 1}
-                            onClick={() => void moveInList(group.list, idx, 1)}
-                            className="rounded p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700 disabled:opacity-30"
-                          >
-                            <ArrowDown className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label="削除"
-                            onClick={() => void onDeleteHabit(h.id)}
-                            className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
                         </li>
                       );
                     })}
@@ -366,38 +500,40 @@ export function HabitsView({
             ))}
           </div>
 
-          {/* Add Routine Form */}
-          <form
-            onSubmit={handleAddRoutine}
-            className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row"
-          >
-            <select
-              aria-label="時間帯"
-              value={newRoutineKind}
-              onChange={(e) =>
-                setNewRoutineKind(e.target.value as "morning" | "evening")
-              }
-              className="min-h-11 rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm font-semibold text-slate-700 outline-none"
+          {/* Add Routine Form (shown in Manage mode or when empty) */}
+          {(managing || !hasAnyRoutine) && (
+            <form
+              onSubmit={handleAddRoutine}
+              className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row"
             >
-              <option value="morning">朝</option>
-              <option value="evening">夜</option>
-            </select>
-            <input
-              type="text"
-              value={newRoutineTitle}
-              onChange={(e) => setNewRoutineTitle(e.target.value)}
-              placeholder="毎日のルーティンを追加（例：水を飲む・入浴）"
-              className="min-h-11 flex-1 rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
-            />
-            <button
-              type="submit"
-              disabled={!newRoutineTitle.trim()}
-              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-40"
-            >
-              <Plus className="h-4 w-4" />
-              <span>追加</span>
-            </button>
-          </form>
+              <select
+                aria-label="時間帯"
+                value={newRoutineKind}
+                onChange={(e) =>
+                  setNewRoutineKind(e.target.value as "morning" | "evening")
+                }
+                className="min-h-11 rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm font-semibold text-slate-700 outline-none"
+              >
+                <option value="morning">朝</option>
+                <option value="evening">夜</option>
+              </select>
+              <input
+                type="text"
+                value={newRoutineTitle}
+                onChange={(e) => setNewRoutineTitle(e.target.value)}
+                placeholder="毎日のルーティンを追加（例：水を飲む・入浴）"
+                className="min-h-11 flex-1 rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+              />
+              <button
+                type="submit"
+                disabled={!newRoutineTitle.trim()}
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-40"
+              >
+                <Plus className="h-4 w-4" />
+                <span>追加</span>
+              </button>
+            </form>
+          )}
         </div>
       )}
 
@@ -425,56 +561,125 @@ export function HabitsView({
           </section>
 
           <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <h2 className="mb-3 text-sm font-bold text-slate-900">
-              曜日固定メニュー（○×記録・メモなし）
-            </h2>
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-slate-900">
+                {managing
+                  ? `全トレーニングメニュー管理（${trainingHabits.length}件）`
+                  : `${checkDay === "today" ? "今日" : "昨日"}のトレーニング（${DAY_LABELS[targetDow]}曜）`}
+              </h2>
+              {!managing && scheduledTrainingHabits.length > 0 && (
+                <span className="text-xs font-medium text-slate-500 tabular-nums">
+                  {
+                    scheduledTrainingHabits.filter((h) =>
+                      isHabitCompleted(habitLogs, h.id, targetDate),
+                    ).length
+                  }
+                  /{scheduledTrainingHabits.length}
+                </span>
+              )}
+            </div>
 
             {trainingHabits.length === 0 ? (
               <p className="rounded-xl border border-dashed border-slate-200 py-5 text-center text-xs text-slate-400">
                 まだメニューが登録されていません
               </p>
-            ) : (
-              <ul className="space-y-2.5">
-                {trainingHabits.map((h, idx) => {
-                  const scheduled = isHabitScheduledOnDay(h, targetDow);
+            ) : !managing && scheduledTrainingHabits.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 py-6 text-center">
+                <p className="text-xs font-medium text-slate-500">
+                  {checkDay === "today" ? "今日" : "昨日"}（
+                  {DAY_LABELS[targetDow]}曜）はオフ日です
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setManaging(true)}
+                  className="mt-2 text-xs font-semibold text-indigo-600 hover:underline"
+                >
+                  管理画面で全メニューを見る →
+                </button>
+              </div>
+            ) : !managing ? (
+              <ul className="space-y-2">
+                {scheduledTrainingHabits.map((h) => {
                   const done = isHabitCompleted(habitLogs, h.id, targetDate);
                   return (
                     <li
                       key={h.id}
-                      className={`rounded-xl border p-3 ${
-                        scheduled
-                          ? "border-emerald-200 bg-emerald-50/30"
-                          : "border-slate-100 bg-slate-50/60"
-                      }`}
+                      className="flex items-center gap-2 rounded-xl border border-emerald-200/80 bg-emerald-50/30 px-3 py-2.5"
                     >
-                      <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void onToggleHabitLog(h.id, targetDate, !done)
+                        }
+                        className="flex min-h-9 flex-1 items-center gap-2.5 text-left transition active:scale-[0.98]"
+                      >
+                        {done ? (
+                          <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
+                        ) : (
+                          <Circle className="h-5 w-5 shrink-0 text-slate-400" />
+                        )}
+                        <span
+                          className={`text-sm font-semibold ${
+                            done
+                              ? "text-slate-400 line-through"
+                              : "text-slate-900"
+                          }`}
+                        >
+                          {h.title}
+                        </span>
+                      </button>
+
+                      {h.id > 0 && (
+                        <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 tabular-nums">
+                          累計{totalMap.get(h.id) ?? 0}
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <ul className="space-y-2.5">
+                {trainingHabits.map((h, idx) => (
+                  <li
+                    key={h.id}
+                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-3"
+                  >
+                    {editingHabitId === h.id ? (
+                      <form
+                        onSubmit={(e) => handleSaveHabitTitle(e, h.id)}
+                        className="flex items-center gap-2"
+                      >
+                        <input
+                          type="text"
+                          value={editTitle}
+                          onChange={(e) => setEditTitle(e.target.value)}
+                          placeholder="メニュー名（重さ・回数など）"
+                          autoFocus
+                          className="min-h-9 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 text-sm text-slate-900 outline-none focus:border-emerald-500"
+                        />
+                        <button
+                          type="submit"
+                          disabled={!editTitle.trim()}
+                          aria-label="保存"
+                          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-40"
+                        >
+                          <Check className="h-4 w-4" />
+                        </button>
                         <button
                           type="button"
-                          onClick={() =>
-                            void onToggleHabitLog(h.id, targetDate, !done)
-                          }
-                          className="flex min-h-9 flex-1 items-center gap-2.5 text-left transition active:scale-[0.98]"
+                          onClick={cancelEditHabit}
+                          aria-label="キャンセル"
+                          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                         >
-                          {done ? (
-                            <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
-                          ) : (
-                            <Circle className="h-5 w-5 shrink-0 text-slate-400" />
-                          )}
-                          <span
-                            className={`text-sm font-semibold ${
-                              done
-                                ? "text-slate-400 line-through"
-                                : "text-slate-900"
-                            }`}
-                          >
-                            {h.title}
-                          </span>
-                          {scheduled && (
-                            <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
-                              {checkDay === "today" ? "今日対象" : "昨日対象"}
-                            </span>
-                          )}
+                          <X className="h-4 w-4" />
                         </button>
+                      </form>
+                    ) : (
+                      <div className="flex items-center gap-1.5">
+                        <span className="min-w-0 flex-1 text-sm font-semibold text-slate-900">
+                          {h.title}
+                        </span>
 
                         {h.id > 0 && (
                           <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 tabular-nums">
@@ -482,6 +687,15 @@ export function HabitsView({
                           </span>
                         )}
 
+                        <button
+                          type="button"
+                          aria-label="編集"
+                          disabled={h.id < 0}
+                          onClick={() => startEditHabit(h)}
+                          className="rounded p-1 text-slate-500 hover:bg-slate-200 hover:text-slate-800 disabled:opacity-30"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
                         <button
                           type="button"
                           aria-label="上へ"
@@ -513,79 +727,79 @@ export function HabitsView({
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
+                    )}
 
-                      <div className="mt-2 flex flex-wrap items-center gap-1">
-                        {DAY_LABELS.map((label, dayIdx) => {
-                          const on = h.daysOfWeek.includes(dayIdx);
-                          return (
-                            <button
-                              key={label}
-                              type="button"
-                              onClick={() =>
-                                toggleExistingTrainingDay(h, dayIdx)
-                              }
-                              className={`rounded-md px-2 py-0.5 text-[11px] font-bold transition ${
-                                on
-                                  ? "bg-emerald-600 text-white"
-                                  : "bg-white text-slate-400 ring-1 ring-slate-200 hover:text-slate-700"
-                              }`}
-                            >
-                              {label}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </li>
-                  );
-                })}
+                    <div className="mt-2 flex flex-wrap items-center gap-1">
+                      {DAY_LABELS.map((label, dayIdx) => {
+                        const on = h.daysOfWeek.includes(dayIdx);
+                        return (
+                          <button
+                            key={label}
+                            type="button"
+                            onClick={() => toggleExistingTrainingDay(h, dayIdx)}
+                            className={`rounded-md px-2 py-0.5 text-[11px] font-bold transition ${
+                              on
+                                ? "bg-emerald-600 text-white"
+                                : "bg-white text-slate-400 ring-1 ring-slate-200 hover:text-slate-700"
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </li>
+                ))}
               </ul>
             )}
           </section>
 
-          {/* Add Training Form */}
-          <form
-            onSubmit={handleAddTraining}
-            className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
-          >
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <input
-                type="text"
-                value={newTrainingTitle}
-                onChange={(e) => setNewTrainingTitle(e.target.value)}
-                placeholder="トレーニングメニュー（例：上半身 / 脚 / ランニング）"
-                className="min-h-11 flex-1 rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
-              />
-              <button
-                type="submit"
-                disabled={
-                  !newTrainingTitle.trim() || newTrainingDays.length === 0
-                }
-                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-40"
-              >
-                <Plus className="h-4 w-4" />
-                <span>追加</span>
-              </button>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {DAY_LABELS.map((label, dayIdx) => {
-                const on = newTrainingDays.includes(dayIdx);
-                return (
-                  <button
-                    key={label}
-                    type="button"
-                    onClick={() => toggleNewTrainingDay(dayIdx)}
-                    className={`min-h-8 min-w-9 rounded-lg px-2 text-xs font-bold transition ${
-                      on
-                        ? "bg-emerald-600 text-white"
-                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-          </form>
+          {/* Add Training Form (shown in Manage mode or when empty) */}
+          {(managing || trainingHabits.length === 0) && (
+            <form
+              onSubmit={handleAddTraining}
+              className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+            >
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  type="text"
+                  value={newTrainingTitle}
+                  onChange={(e) => setNewTrainingTitle(e.target.value)}
+                  placeholder="トレーニングメニュー（例：上半身 / 脚 / ランニング）"
+                  className="min-h-11 flex-1 rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+                />
+                <button
+                  type="submit"
+                  disabled={
+                    !newTrainingTitle.trim() || newTrainingDays.length === 0
+                  }
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-40"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>追加</span>
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {DAY_LABELS.map((label, dayIdx) => {
+                  const on = newTrainingDays.includes(dayIdx);
+                  return (
+                    <button
+                      key={label}
+                      type="button"
+                      onClick={() => toggleNewTrainingDay(dayIdx)}
+                      className={`min-h-8 min-w-9 rounded-lg px-2 text-xs font-bold transition ${
+                        on
+                          ? "bg-emerald-600 text-white"
+                          : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </form>
+          )}
         </div>
       )}
 
