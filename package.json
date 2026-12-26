@@ -9,7 +9,8 @@
     "lint": "next lint",
     "db:push": "drizzle-kit push",
     "db:generate": "drizzle-kit generate",
-    "mcp": "tsx mcp/server.ts"
+    "mcp": "tsx mcp/server.ts",
+    "mcp:build": "esbuild mcp/server.ts --bundle --platform=node --format=esm --packages=external --outfile=mcp/server.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",
