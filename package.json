@@ -8,8 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "db:push": "drizzle-kit push",
-    "db:generate": "drizzle-kit generate",
-    "mcp": "tsx mcp/server.ts"
+    "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",
